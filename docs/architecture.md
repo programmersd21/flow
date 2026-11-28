@@ -11,7 +11,7 @@ internal/
   history/           ring buffers, today totals, persistence
   ping/              latency measurement with timeouts
   processes/         per-process socket enumeration
-  theme/             semantic tokens, 11 built-ins, custom TOML themes
+  theme/             semantic tokens, 12 built-ins, custom TOML themes
   render/            braille canvas, area fill, gradients, glyph fallbacks
   sparkline/         velocity glyphs and compact braille graphs
   format/            --format templates
@@ -35,9 +35,11 @@ collector ──► sampler ──► Sample{DownBps, UpBps} ──► ui.Model
                    (display only)               hero waveform     stats row
 ```
 
-Rates come from monotonic counter deltas over a sliding window, so a single
-dropped read does not spike the graph. Display smoothing is applied at render
-time only; peaks, `today` totals, and JSON output stay honest.
+Rates come from counter deltas over a sliding window, so a single dropped read
+does not spike the graph. The sampler reports a failed read and retries on the
+next sampling cadence; the UI keeps the last good frame visible and clears the
+warning after the next successful sample. Display smoothing is applied at
+render time only; peaks, `today` totals, and JSON output stay honest.
 
 ## rendering
 
@@ -73,9 +75,9 @@ at large sizes. Glyphs
 are tabular (5 columns + 1 column of spacing) so a changing value never shifts
 the layout, and the decimal point is a narrow 2-wide block on the baseline.
 
-They are colored from the theme's accent token rather than a high gradient
-intensity: gradient crests fade toward near-white pastels by design, which
-reads as washed-out beige on large glyphs.
+They use five vertically shaded steps from the active download or upload
+gradient. The same fixed bitmap geometry is retained, so color adds depth
+without shifting digits or changing the measured values.
 
 Two rules keep the block visually stable:
 
@@ -146,6 +148,10 @@ collector goroutine (sampler)  owns OS counter access and sampling cadence
 Bubble Tea loop (UI)           owns all UI state, renders, handles keys
     └── commands run on Bubble Tea's own goroutines and return messages
 ```
+
+The sampler never blocks on a slow UI consumer. Counter read errors are sent
+through the same sample channel as transient status events, then sampling
+continues. Cancellation remains the only normal way to stop the sampler.
 
 There is no shared mutable state: the sampler writes only to its own channel,
 and the UI reads from it. Every UI mutation happens on the Bubble Tea loop, so

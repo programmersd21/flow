@@ -1,3 +1,33 @@
+## [0.4.0] - 2026-11-28
+
+reliability and interaction release for the go implementation.
+
+### added
+- press `h` to hide or restore dashboard and overlay chrome for clean screenshots.
+- hero digits use shaded download and upload gradients; atelier supporting text
+  is brighter and menu copy is lowercase.
+- theme picker uses stable `d` / `u` ascii swatches and a `>` selection marker,
+  with no selected-row background fill.
+- `atelier` is the sole default flow palette, with bright sea-glass
+  download/upload accents and a shaded graph gradient. Existing `theme =
+  "default"` config values now resolve to `atelier` for compatibility. added the
+  distinct indigo/mint `linear` theme.
+- direct `1`/`2`/`3` shortcuts for hero, compact, and mini, with `m` cycling
+  those three dashboard layouts. tiny remains a dedicated status-bar mode.
+- sampling retries transient interface counter read errors and reports
+  temporary trouble in the UI without terminating the monitor.
+
+### fixed
+- process and interface detail overlays keep keyboard focus until closed;
+  dashboard shortcuts no longer mutate state behind them.
+- `Ctrl+C` quits from every modal; `q` closes or cancels
+  the active overlay without quitting the monitor.
+- the theme picker treats `q` as cancel, consistent with other overlays;
+  `Ctrl+C` remains the explicit quit shortcut.
+- help and README key tables distinguish `s` snapshot, `S` graph scale,
+  `g` repository, and `G` gridlines, and document the working interface detail
+  shortcut (`I`).
+
 ## [0.3.5] - 2026-10-18
 
 Theme correctness and an audit pass over the sampling, config, and render

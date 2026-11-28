@@ -1,12 +1,18 @@
 # themes
 
-`flow` ships with 11 built-in themes and loads custom ones from your config
+`flow` ships with 12 built-in themes and loads custom ones from your config
 directory.
 
 ## built-in themes
 
-`default`, `nord`, `dracula`, `gruvbox`, `forest`, `monochrome`, `catppuccin`,
-`tokyo-night`, `rose-pine`, `kanagawa`, `ansi`.
+`atelier`, `linear`, `nord`, `dracula`, `gruvbox`, `forest`,
+`monochrome`, `catppuccin`, `tokyo-night`, `rose-pine`, `kanagawa`, `ansi`.
+
+`atelier` is the default flow palette: sea-glass greens for download and vivid
+cyan for upload, with brighter supporting text and a shaded five-stop graph
+gradient. Existing config files that set `theme = "default"` continue to work
+and now select `atelier`; `default` is not a separate picker entry.
+`linear` pairs indigo and mint for a sharper, cooler look.
 
 `ansi` steps through terminal palette indexes instead of RGB, so `flow` blends
 into whatever colorscheme your terminal defines. Waveform colors are emitted as
