@@ -1,66 +1,69 @@
-<div align="center">
+<h1 align="center">flow</h1>
 
-# flow
+<p align="center">
+  <strong>see ur network breathe</strong>
+  <br>
+  live bandwidth · mirrored braille graphs · latency · 12 themes
+</p>
 
-*see ur network breathe*
+<p align="center">
+  <img src="assets/demo.png" alt="flow showing live download and upload traffic in a terminal" width="900">
+</p>
 
-a minimal, real-time network monitor for your terminal.
+<p align="center">
+  <img src="https://img.shields.io/badge/go-1.24.2-a6d189?style=for-the-badge&logo=go&logoColor=white&labelColor=334a45" alt="go 1.24.2">
+  <a href="https://github.com/programmersd21/flow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/programmersd21/flow/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=ci&color=69c49b&labelColor=334a45" alt="ci status"></a>
+  <a href="https://github.com/programmersd21/flow/releases/latest"><img src="https://img.shields.io/github/v/release/programmersd21/flow?style=for-the-badge&logo=github&logoColor=white&labelColor=334a45&color=5ebfd1" alt="latest release"></a>
+  <img src="https://img.shields.io/badge/telemetry-none-5ebfd1?style=for-the-badge&labelColor=334a45" alt="no telemetry">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/programmersd21/flow?style=for-the-badge&logo=opensourceinitiative&logoColor=white&labelColor=334a45&color=a6d189" alt="mit license"></a>
+</p>
 
-<br>
+<p align="center">
+  <a href="#install">install</a> ·
+  <a href="#quick-start">quick start</a> ·
+  <a href="#features">features</a> ·
+  <a href="#keybindings">keybindings</a> ·
+  <a href="#themes">themes</a> ·
+  <a href="#documentation">documentation</a>
+</p>
 
-<img src="./assets/demo.png" alt="flow network monitor running in a terminal" width="900">
-
-<br>
-
-[![build](https://img.shields.io/github/actions/workflow/status/programmersd21/flow/release.yml?style=flat-square&label=build)](https://github.com/programmersd21/flow/actions)
-[![release](https://img.shields.io/github/v/release/programmersd21/flow?style=flat-square&label=release)](https://github.com/programmersd21/flow/releases)
-[![license](https://img.shields.io/github/license/programmersd21/flow?style=flat-square)](LICENSE)
-
-<br>
-
-[installation](#installation) · [quick start](#quick-start) · [features](#features) · [keyboard shortcuts](#keyboard-shortcuts) · [documentation](#documentation)
-
-</div>
+<p align="center">
+  <a href="https://github.com/programmersd21/flow/releases/latest">releases</a> ·
+  <a href="https://github.com/programmersd21/flow/discussions">discussions</a> ·
+  <a href="https://github.com/programmersd21/flow/issues">issues</a>
+</p>
 
 ---
 
-## installation
+flow is a lightweight, cross-platform network monitor for the terminal. watch
+live download and upload traffic, recent history, latency, and interface
+activity in one focused view.
 
-<div align="center">
+## install
 
 **go**
-
-</div>
 
 ```sh
 go install github.com/programmersd21/flow/cmd/flow@latest
 ```
 
-<div align="center">
-
 **homebrew**
-
-</div>
 
 ```sh
 brew install programmersd21/flow/flow
 ```
 
-<div align="center">
-
 **arch linux**
-
-</div>
 
 ```sh
 yay -S flow-network-monitor-bin
 ```
 
-<div align="center">
+**prebuilt binaries**
 
-[download prebuilt binaries](https://github.com/programmersd21/flow/releases)
-
-</div>
+[download the latest release](https://github.com/programmersd21/flow/releases/latest)
+for linux, macos, or windows. archives include amd64 and arm64 builds with
+checksums.
 
 ## quick start
 
@@ -68,59 +71,79 @@ yay -S flow-network-monitor-bin
 flow
 ```
 
-| command | description |
-| --- | --- |
-| `flow --tiny` | status bar |
-| `flow --compact` | compact traffic rates |
-| `flow --mini` | traffic graph |
-| `flow --theme nord` | choose a palette |
-| `flow --no-anim` | reduced motion |
+| command | use |
+|:--|:--|
+| `flow --compact` | compact live rates |
+| `flow --mini` | graph-focused view |
+| `flow --tiny --no-color` | status bar output |
+| `flow --theme atelier --window 5m` | choose a palette and time window |
+| `flow --once --json` | one machine-readable sample |
+| `flow --json-stream` | continuous json lines |
 
-when stdout is piped, `flow` prints a plain status line instead of starting the tui.
-
-use `--json`, `--json-stream`, or `--format` for scripts and integrations.
+when stdout is piped, flow prints a plain status line instead of starting the
+tui. use `--json`, `--json-stream`, or `--format` for scripts.
 
 ## features
 
-| feature | description |
-| --- | --- |
-| live traffic | mirrored download and upload graphs |
-| rate visualization | stable, shaded traffic digits |
-| multiple layouts | hero, compact, mini, and status bar |
-| network insights | latency, peaks, daily totals, and interface details |
-| process activity | inspect network processes |
-| built-in themes | 12 palettes, with atelier as the default |
-| custom themes | configurable color palettes |
-| graph rendering | braille, block, and ascii |
-| reliable sampling | resilient sampling and snapshot export |
-| accessibility | reduced motion and no-color support |
+| capability | details |
+|:--|:--|
+| live traffic | mirrored download and upload waveform with braille, block, and ascii rendering |
+| rate display | stable, shaded digits with peak and daily transfer totals |
+| layouts | hero, compact, mini, and tiny status-bar views |
+| network details | interface information, latency, and active network processes |
+| themes | 12 built-in palettes, custom TOML themes, and live preview |
+| resilient sampling | retries transient interface read failures without stopping the monitor |
+| output | json snapshots, json streams, custom format strings, and `.ansi` / `.txt` snapshots |
+| terminal support | reduced motion, no-color output, and adaptive layouts |
 
-## keyboard shortcuts
+## keybindings
 
 | key | action |
-| :---: | --- |
+|:--:|:--|
 | `1` / `2` / `3` | hero / compact / mini |
 | `m` | cycle layouts |
+| `h` | hide or restore screen chrome for clean screenshots |
 | `?` | help |
-| `h` | toggle screen chrome |
-| `q` | quit or close menu |
-| `t` | choose theme |
+| `q` | quit or close the current menu |
+| `t` | theme picker; use `j` / `k` to preview and `enter` to apply |
+| `i` / `I` | cycle interface / show interface details |
 | `n` | network processes |
+| `p` | pause or resume sampling |
+| `w` | change graph time window |
+| `d` | filter download and upload |
+| `S` / `G` | graph scale / midpoint gridline |
+| `s` | export a snapshot |
 
-[view all keyboard shortcuts](docs/keys.md)
+[complete key reference](docs/keys.md)
 
-## documentation
+## themes
 
-| resource | description |
-| --- | --- |
-| [configuration and themes](docs/themes.md) | customize themes and appearance |
-| [integrations](docs/integrations.md) | external integrations |
-| [json output](docs/json.md) | structured output and streaming |
-| [architecture](docs/architecture.md) | internal design |
-| [changelog](CHANGELOG.md) | release history |
-| [contributing](CONTRIBUTING.md) | contribution guidelines |
+`atelier` is the default palette. the picker includes `linear`, `nord`,
+`dracula`, `gruvbox`, `forest`, `monochrome`, `catppuccin`, `tokyo-night`,
+`rose-pine`, `kanagawa`, and `ansi`, plus custom themes.
 
-## building from source
+older config files with `theme = "default"` continue to work and select `atelier`.
+
+## integrations
+
+use `--tiny`, `--format`, or `--json-stream` with tmux, waybar, polybar, sketchybar, and other status bars.
+
+[see integration examples](docs/integrations.md)
+
+## configuration
+
+flow creates its config file on first run. settings include the interface,
+refresh interval, theme, graph window, color, and motion preferences. see
+[theme and configuration docs](docs/themes.md).
+
+## privacy
+
+flow includes no telemetry. network activity stays on your machine; the only
+network requests are latency probes to the configured ping target.
+
+## build from source
+
+requires go 1.24.2 or later.
 
 ```sh
 git clone https://github.com/programmersd21/flow.git
@@ -128,16 +151,27 @@ cd flow
 make build
 ```
 
+run the project checks with `make check`. see [contributing](CONTRIBUTING.md) before opening a pull request.
+
+## documentation
+
+- [keyboard reference](docs/keys.md)
+- [themes and configuration](docs/themes.md)
+- [status bar integrations](docs/integrations.md)
+- [json output](docs/json.md)
+- [architecture](docs/architecture.md)
+- [changelog](CHANGELOG.md)
+
+## support
+
+<p align="center">
+  <a href="https://github.com/sponsors/programmersd21">
+    <img src="https://img.shields.io/badge/sponsor_on_github-support_flow-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="sponsor flow on github">
+  </a>
+</p>
+
+support is optional. using flow, sharing it, reporting issues, and contributing are all appreciated.
+
 ## license
 
-[mit license](LICENSE)
-
----
-
-<div align="center">
-
-**flow** · see ur network breathe
-
-[github](https://github.com/programmersd21/flow) · [releases](https://github.com/programmersd21/flow/releases) · [issues](https://github.com/programmersd21/flow/issues)
-
-</div>
+[mit](LICENSE)
