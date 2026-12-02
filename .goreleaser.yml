@@ -61,6 +61,9 @@ release:
     - disabled automatic latency probes for new and existing default configurations.
     - kept explicitly configured custom targets and the `--ping` flag working.
 
+    ### thanks
+    thanks to [@hulleyrob](https://github.com/hulleyrob) for reporting this in [#41](https://github.com/programmersd21/flow/issues/41), and for helping improve flow. fixed in [#42](https://github.com/programmersd21/flow/pull/42).
+
     ### install
     ```sh
     go install github.com/programmersd21/flow/cmd/flow@v0.4.1
