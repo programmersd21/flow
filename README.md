@@ -140,8 +140,9 @@ refresh interval, theme, graph window, color, and motion preferences. see
 
 ## privacy
 
-flow includes no telemetry. network activity stays on your machine; the only
-network requests are latency probes to the configured ping target.
+flow includes no telemetry. network activity stays on your machine. latency
+probes are disabled by default and only run when you configure `ping_target` or
+`[latency].targets`.
 
 ## build from source
 
