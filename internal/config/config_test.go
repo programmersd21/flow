@@ -46,6 +46,25 @@ func TestDefaultsAreValid(t *testing.T) {
 	if c.WindowSeconds() != 60 {
 		t.Errorf("default window = %d, want 60", c.WindowSeconds())
 	}
+	if len(c.LatencyTargets()) != 0 {
+		t.Errorf("default latency targets = %v, want none", c.LatencyTargets())
+	}
+}
+
+func TestLatencyTargetsAreOptIn(t *testing.T) {
+	c := Defaults()
+	if got := c.LatencyTargets(); len(got) != 0 {
+		t.Fatalf("default latency targets = %v, want none", got)
+	}
+	c.PingTarget = "example.com"
+	if got := c.LatencyTargets(); len(got) != 1 || got[0] != "example.com" {
+		t.Fatalf("legacy ping target = %v, want [example.com]", got)
+	}
+	c.PingTarget = ""
+	c.Latency.Targets = []string{"example.net"}
+	if got := c.LatencyTargets(); len(got) != 1 || got[0] != "example.net" {
+		t.Fatalf("latency targets = %v, want [example.net]", got)
+	}
 }
 
 func TestLegacyFlatConfigStillLoads(t *testing.T) {
