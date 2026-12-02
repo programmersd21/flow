@@ -1,3 +1,8 @@
+## [0.4.1] - 2026-12-02
+
+### fixed
+- latency probes no longer run against `1.1.1.1` by default, including for existing default configs. set `[latency].enabled = true` to opt in to the default target, or configure a custom target.
+
 ## [0.4.0] - 2026-11-28
 
 reliability and interaction release for the go implementation.

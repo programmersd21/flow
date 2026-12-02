@@ -44,6 +44,7 @@ type GraphConfig struct {
 }
 
 type LatencyConfig struct {
+	Enabled bool     `toml:"enabled"`
 	Targets []string `toml:"targets"`
 	Method  string   `toml:"method"`
 }
@@ -107,7 +108,6 @@ func Defaults() Config {
 		Theme:      "atelier",
 		Unit:       "auto",
 		Interface:  "auto",
-		PingTarget: "1.1.1.1",
 		UI: UIConfig{
 			View:       "hero",
 			FPS:        60,
@@ -131,8 +131,7 @@ func Defaults() Config {
 			Floor:     "10KB/s",
 		},
 		Latency: LatencyConfig{
-			Targets: []string{"1.1.1.1"},
-			Method:  "auto",
+			Method: "auto",
 		},
 		Storage:   StorageConfig{Enabled: &yes, RetentionDays: 90},
 		Processes: ProcessesConfig{},
@@ -286,12 +285,6 @@ func (c *Config) validate() error {
 		warn("graph.window %q unrecognized; using 60s", c.Graph.Window)
 		c.Graph.Window = "60s"
 	}
-	if len(c.Latency.Targets) == 0 {
-		c.Latency.Targets = []string{c.PingTarget}
-		if c.Latency.Targets[0] == "" {
-			c.Latency.Targets = []string{"1.1.1.1"}
-		}
-	}
 	if strings.ToLower(c.Graph.Scale) == "fixed" && strings.TrimSpace(c.Graph.FixedMax) == "" {
 		warn("graph.fixed_max empty while scale=fixed; using 100MB/s")
 		c.Graph.FixedMax = "100MB/s"
@@ -409,15 +402,27 @@ func parseWindowSeconds(s string) (int, bool) {
 	return n * unit, true
 }
 
-// LatencyTargets returns the ping targets, falling back to ping_target.
+// LatencyTargets returns explicitly configured latency targets. An empty result disables latency probes.
 func (c Config) LatencyTargets() []string {
+	if len(c.Latency.Targets) == 1 && c.Latency.Targets[0] == "1.1.1.1" && c.PingTarget != "" && c.PingTarget != "1.1.1.1" {
+		return []string{c.PingTarget}
+	}
 	if len(c.Latency.Targets) > 0 {
+		if !c.Latency.Enabled && len(c.Latency.Targets) == 1 && c.Latency.Targets[0] == "1.1.1.1" {
+			return nil
+		}
 		return c.Latency.Targets
 	}
 	if c.PingTarget != "" {
+		if !c.Latency.Enabled && c.PingTarget == "1.1.1.1" {
+			return nil
+		}
 		return []string{c.PingTarget}
 	}
-	return []string{"1.1.1.1"}
+	if c.Latency.Enabled {
+		return []string{"1.1.1.1"}
+	}
+	return nil
 }
 
 // NeedsRestart reports whether a reload changed something that cannot be
@@ -432,6 +437,7 @@ func (c Config) NeedsRestart(other Config) bool {
 		c.NoColor != other.NoColor ||
 		c.Processes != other.Processes ||
 		strings.Join(c.Latency.Targets, ",") != strings.Join(other.Latency.Targets, ",") ||
+		c.Latency.Enabled != other.Latency.Enabled ||
 		c.Latency.Method != other.Latency.Method ||
 		c.Export.Dir != other.Export.Dir ||
 		c.GeoIP.DBPath != other.GeoIP.DBPath

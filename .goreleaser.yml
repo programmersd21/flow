@@ -49,8 +49,25 @@ release:
     name: flow
   draft: false
   prerelease: auto
-  # Pull the release notes from CHANGELOG.md for the matching version.
-  name_template: "v{{.Version}}"
+  # Keep the patch release title and notes aligned with CHANGELOG.md.
+  name_template: 'flow {{.Version}}{{ if eq .Version "0.4.1" }} - opt-in latency probes{{ end }}'
+  header: |
+    {{- if eq .Version "0.4.1" }}
+    **see ur network breathe!**
+
+    flow 0.4.1 is a focused reliability release. latency probes are now opt-in, so the default configuration no longer opens unsolicited connections to `1.1.1.1`.
+
+    ### fixed
+    - disabled automatic latency probes for new and existing default configurations.
+    - kept explicitly configured custom targets and the `--ping` flag working.
+
+    ### install
+    ```sh
+    go install github.com/programmersd21/flow/cmd/flow@v0.4.1
+    ```
+
+    or download a prebuilt binary below. checksums are included.
+    {{- end }}
 
 brews:
   - repository:

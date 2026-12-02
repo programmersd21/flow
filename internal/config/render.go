@@ -32,7 +32,7 @@ func render(c Config) string {
 	p(`no_color    = %s     # disable all ANSI color`, boolStr(c.NoColor))
 	p(`bits        = %s     # show bits/sec instead of bytes/sec`, boolStr(c.Bits))
 	p(`no_anim     = %s     # reduced motion: no launch sequence, pulse, or ripple`, boolStr(c.NoAnim))
-	p(`ping_target = %q     # latency target (also used when [latency].targets is empty)`, c.PingTarget)
+	p(`ping_target = %q     # legacy target; custom hosts enable probes`, c.PingTarget)
 
 	b.WriteString(`
 # ─── ui ────────────────────────────────────────────────────────────────────
@@ -66,6 +66,7 @@ func render(c Config) string {
 # ─── latency ───────────────────────────────────────────────────────────────
 `)
 	p(`[latency]`)
+	p(`enabled = %s     # true opts in to the default 1.1.1.1 target`, boolStr(c.Latency.Enabled))
 	p(`targets = [%s]   # one line per target`, quoteList(c.Latency.Targets))
 	p(`method  = %q      # auto | icmp | tcp  (auto falls back to TCP :443)`, c.Latency.Method)
 
