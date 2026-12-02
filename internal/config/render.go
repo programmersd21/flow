@@ -32,7 +32,7 @@ func render(c Config) string {
 	p(`no_color    = %s     # disable all ANSI color`, boolStr(c.NoColor))
 	p(`bits        = %s     # show bits/sec instead of bytes/sec`, boolStr(c.Bits))
 	p(`no_anim     = %s     # reduced motion: no launch sequence, pulse, or ripple`, boolStr(c.NoAnim))
-	p(`ping_target = %q     # legacy single target; custom hosts enable probes`, c.PingTarget)
+	p(`ping_target = %q     # legacy target; custom hosts enable probes`, c.PingTarget)
 
 	b.WriteString(`
 # ─── ui ────────────────────────────────────────────────────────────────────
