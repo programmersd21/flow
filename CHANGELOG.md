@@ -18,7 +18,7 @@ reliability and interaction release for the go implementation.
   temporary trouble in the UI without terminating the monitor.
 
 ### fixed
-- latency probes no longer run against `1.1.1.1` by default. configure `ping_target` or `[latency].targets` to enable them.
+- latency probes no longer run against `1.1.1.1` by default, including for existing default configs. set `[latency].enabled = true` to opt in to the default target, or configure a custom target.
 - process and interface detail overlays keep keyboard focus until closed;
   dashboard shortcuts no longer mutate state behind them.
 - `Ctrl+C` quits from every modal; `q` closes or cancels
