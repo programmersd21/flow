@@ -350,4 +350,8 @@ func TestLatencyProbesAreDisabledByDefault(t *testing.T) {
 	if m.pingTick() != nil {
 		t.Fatal("pingTick should be disabled without an explicit target")
 	}
+	m.cfg.PingTarget = "example.com"
+	if m.pingTarget() != "example.com" || m.quickPing() == nil || m.pingTick() == nil {
+		t.Fatal("an explicitly configured target should enable latency probes")
+	}
 }
