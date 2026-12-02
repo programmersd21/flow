@@ -71,6 +71,10 @@ func TestLatencyTargetsAreOptIn(t *testing.T) {
 	if got := c.LatencyTargets(); len(got) != 1 || got[0] != "example.com" {
 		t.Fatalf("legacy ping target = %v, want [example.com]", got)
 	}
+	c.Latency.Targets = []string{"1.1.1.1"}
+	if got := c.LatencyTargets(); len(got) != 1 || got[0] != "example.com" {
+		t.Fatalf("legacy ping target with generated defaults = %v, want [example.com]", got)
+	}
 	c.PingTarget = ""
 	c.Latency.Targets = []string{"example.net"}
 	if got := c.LatencyTargets(); len(got) != 1 || got[0] != "example.net" {
