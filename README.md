@@ -143,7 +143,7 @@ refresh interval, theme, graph window, color, and motion preferences. see
 flow includes no telemetry. network activity stays on your machine. latency
 probes are disabled by default and only run for configured targets. set
 `[latency].enabled = true` to explicitly probe the default `1.1.1.1` target, or
-configure a custom `ping_target` / `[latency].targets`.
+configure a custom `ping_target` / `[latency].targets`, or pass `--ping host`.
 
 ## build from source
 
