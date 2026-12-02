@@ -93,9 +93,10 @@ fmt:
 
 ## fmt-check: fail if anything is unformatted (no writes)
 fmt-check:
-	@out=$$(gofmt -l . 2>/dev/null); \
-	if [ -n "$$out" ]; then \
-		echo "not gofmt'd:"; echo "$$out"; exit 1; \
+	@out=$(gofmt -l . 2>/dev/null); \
+	if [ -n "$out" ]; then \
+		echo "not gofmt'd:"; echo "$out"; \
+		gofmt -d $out; exit 1; \
 	fi
 
 ## vet: run go vet
