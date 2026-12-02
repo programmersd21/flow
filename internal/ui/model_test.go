@@ -338,3 +338,16 @@ func TestPeakPulseFiresAfterReset(t *testing.T) {
 		t.Errorf("downPulse = %v after peak from zero; want > 0 (pulse triggered)", newModel.rates.downPulse)
 	}
 }
+
+func TestLatencyProbesAreDisabledByDefault(t *testing.T) {
+	m := newTestModel(t, 80, 24)
+	if target := m.pingTarget(); target != "" {
+		t.Fatalf("default ping target = %q, want empty", target)
+	}
+	if m.quickPing() != nil {
+		t.Fatal("quickPing should be disabled without an explicit target")
+	}
+	if m.pingTick() != nil {
+		t.Fatal("pingTick should be disabled without an explicit target")
+	}
+}
