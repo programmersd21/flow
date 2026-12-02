@@ -351,13 +351,15 @@ func TestSamplerRateTimesIntervalIsDelta(t *testing.T) {
 		if s.Err != nil {
 			t.Fatalf("sample %d: %v", i, s.Err)
 		}
-		want := float64(step) / 0.01
-		// Bytes implied by the reported rate must match the actual counter
-		// delta over the same window, within the smoothing the window causes.
+		slots := i + 1
+		if slots > windowSlots {
+			slots = windowSlots
+		}
+		want := float64(step * slots)
 		implied := s.DownBps * s.Interval
-		if math.Abs(implied-want*s.Interval) > want*s.Interval*0.2 {
-			t.Errorf("sample %d: rate %v over %vs = %v bytes, want ~%v",
-				i, s.DownBps, s.Interval, implied, want*s.Interval)
+		if math.Abs(implied-want) > want*1e-9 {
+			t.Errorf("sample %d: rate %v over %vs = %v bytes, want %v",
+				i, s.DownBps, s.Interval, implied, want)
 		}
 	}
 }
