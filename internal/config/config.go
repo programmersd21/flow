@@ -44,6 +44,7 @@ type GraphConfig struct {
 }
 
 type LatencyConfig struct {
+	Enabled bool     `toml:"enabled"`
 	Targets []string `toml:"targets"`
 	Method  string   `toml:"method"`
 }
@@ -404,10 +405,19 @@ func parseWindowSeconds(s string) (int, bool) {
 // LatencyTargets returns explicitly configured latency targets. An empty result disables latency probes.
 func (c Config) LatencyTargets() []string {
 	if len(c.Latency.Targets) > 0 {
+		if !c.Latency.Enabled && len(c.Latency.Targets) == 1 && c.Latency.Targets[0] == "1.1.1.1" {
+			return nil
+		}
 		return c.Latency.Targets
 	}
 	if c.PingTarget != "" {
+		if !c.Latency.Enabled && c.PingTarget == "1.1.1.1" {
+			return nil
+		}
 		return []string{c.PingTarget}
+	}
+	if c.Latency.Enabled {
+		return []string{"1.1.1.1"}
 	}
 	return nil
 }
