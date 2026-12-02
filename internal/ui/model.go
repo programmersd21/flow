@@ -267,8 +267,7 @@ func (m Model) quickPing() tea.Cmd {
 	}
 }
 
-// pingTarget resolves the host to ping: the first configured latency target,
-// falling back to ping_target and then a well-known resolver.
+// pingTarget returns the first explicitly enabled latency target.
 func (m Model) pingTarget() string {
 	targets := m.cfg.LatencyTargets()
 	if len(targets) == 0 {
