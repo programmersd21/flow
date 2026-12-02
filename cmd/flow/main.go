@@ -121,6 +121,7 @@ func main() {
 	}
 	if *flagPing != "" {
 		cfg.PingTarget = *flagPing
+		cfg.Latency.Enabled = true
 	}
 	if *flagNoAnim {
 		cfg.NoAnim = true
