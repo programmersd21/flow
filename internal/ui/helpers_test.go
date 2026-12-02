@@ -57,6 +57,5 @@ func newTestModel(t testing.TB, w, h int) Model {
 func testConfig() config.Config {
 	c := config.Defaults()
 	c.History = 60
-	c.PingTarget = "1.1.1.1"
 	return c
 }
