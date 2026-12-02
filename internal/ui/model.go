@@ -246,11 +246,18 @@ func New(
 }
 
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(waitForSample(m.smp.Out), tick(), refreshProcesses(), m.quickPing(), m.pingTick())
+	cmds := []tea.Cmd{waitForSample(m.smp.Out), tick(), refreshProcesses()}
+	if m.pingTarget() != "" {
+		cmds = append(cmds, m.quickPing(), m.pingTick())
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m Model) quickPing() tea.Cmd {
 	target := m.pingTarget()
+	if target == "" {
+		return nil
+	}
 	return func() tea.Msg {
 		latency, err := ping.Measure(target, 2*time.Second)
 		if err != nil {
@@ -264,10 +271,10 @@ func (m Model) quickPing() tea.Cmd {
 // falling back to ping_target and then a well-known resolver.
 func (m Model) pingTarget() string {
 	targets := m.cfg.LatencyTargets()
-	if len(targets) > 0 && targets[0] != "" {
-		return targets[0]
+	if len(targets) == 0 {
+		return ""
 	}
-	return "1.1.1.1"
+	return targets[0]
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -864,6 +871,9 @@ func tick() tea.Cmd {
 
 func (m Model) pingTick() tea.Cmd {
 	target := m.pingTarget()
+	if target == "" {
+		return nil
+	}
 	return tea.Tick(5*time.Second, func(time.Time) tea.Msg {
 		latency, err := ping.Measure(target, 2*time.Second)
 		if err != nil {
