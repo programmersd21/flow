@@ -434,6 +434,7 @@ func (c Config) NeedsRestart(other Config) bool {
 		c.NoColor != other.NoColor ||
 		c.Processes != other.Processes ||
 		strings.Join(c.Latency.Targets, ",") != strings.Join(other.Latency.Targets, ",") ||
+		c.Latency.Enabled != other.Latency.Enabled ||
 		c.Latency.Method != other.Latency.Method ||
 		c.Export.Dir != other.Export.Dir ||
 		c.GeoIP.DBPath != other.GeoIP.DBPath
