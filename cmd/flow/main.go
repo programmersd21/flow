@@ -67,7 +67,7 @@ func main() {
 	flagNoAnim := flag.Bool("no-anim", false, "disable animations (reduced motion)")
 	flagView := flag.String("view", "", "start view: hero|compact|mini|tiny")
 	flagWindow := flag.String("window", "", "initial time window: 1m|5m|15m|1h|24h")
-	flagPing := flag.String("ping", "", "ping target host (default: 1.1.1.1)")
+	flagPing := flag.String("ping", "", "enable latency probes for the specified host")
 	flagWidth := flag.Int("width", 0, "fixed output width for --tiny/--format (status bars)")
 	flagResetHistory := flag.Bool("reset-history", false, "clear persisted history, then exit")
 	flagVersion := flag.Bool("version", false, "print version and exit")
