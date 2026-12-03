@@ -49,44 +49,6 @@ release:
     name: flow
   draft: false
   prerelease: auto
-  # Keep the patch release title and notes aligned with CHANGELOG.md.
-  name_template: 'flow {{.Version}}{{ if eq .Version "0.4.1" }} - opt-in latency probes{{ end }}'
+  name_template: 'flow {{.Version}}'
   header: |
-    {{- if eq .Version "0.4.1" }}
     **see ur network breathe!**
-
-    flow 0.4.1 is a focused reliability release. latency probes are now opt-in, so the default configuration no longer opens unsolicited connections to `1.1.1.1`.
-
-    ### fixed
-    - disabled automatic latency probes for new and existing default configurations.
-    - kept explicitly configured custom targets and the `--ping` flag working.
-
-    ### thanks
-    thanks to [@hulleyrob](https://github.com/hulleyrob) for reporting this in [#41](https://github.com/programmersd21/flow/issues/41), and for helping improve flow. fixed in [#42](https://github.com/programmersd21/flow/pull/42).
-
-    ### install
-    ```sh
-    go install github.com/programmersd21/flow/cmd/flow@v0.4.1
-    ```
-
-    or download a prebuilt binary below. checksums are included.
-    {{- end }}
-
-brews:
-  - repository:
-      owner: programmersd21
-      name: homebrew-flow
-    name: flow
-    homepage: "https://github.com/programmersd21/flow"
-    description: "Real-time network bandwidth monitor for the terminal"
-    license: "MIT"
-    commit_author:
-      name: github-actions[bot]
-      email: github-actions[bot]@users.noreply.github.com
-    commit_msg_template: "brew formula update for {{ .ProjectName }} v{{ .Version }}"
-    directory: Formula
-    install: |
-      bin.install "flow"
-    test: |
-      assert_match "flow", shell_output("#{bin}/flow --version")
-    dependencies: []
