@@ -313,11 +313,34 @@ func renderTiny(m Model) string {
 	return centerFrame(out, w, h)
 }
 
+// pingInlineLabel reports the latency state without turning a failed probe
+// into a misleading zero-millisecond measurement.
+func pingInlineLabel(m Model) string {
+	if m.rates.pingFailed && m.pingTarget() != "" {
+		return theme.TextDim().Render("ping timeout")
+	}
+	if m.rates.pingLatency <= 0 {
+		if m.pingTarget() == "" {
+			return ""
+		}
+		return theme.TextDim().Render("ping measuring")
+	}
+	ms := m.rates.pingLatency.Seconds() * 1000
+	return theme.TextDim().Render("ping") + " " +
+		latencyStyle(ms).Render(fmt.Sprintf("%.0fms", ms))
+}
+
 // ─── stats line (ping) ────────────────────────────────────────────────────────
 
 func renderStatsLine(m Model) string {
+	if m.rates.pingFailed && m.pingTarget() != "" {
+		return theme.Dim().Render("ping timeout")
+	}
 	if m.rates.pingLatency <= 0 {
-		return ""
+		if m.pingTarget() == "" {
+			return ""
+		}
+		return theme.Dim().Render("ping measuring")
 	}
 	ms := m.rates.pingLatency.Seconds() * 1000
 	return theme.Dim().Render("ping ") + latencyStyle(ms).Render(fmt.Sprintf("%.0fms", ms))
@@ -339,11 +362,13 @@ func renderHelp(m Model) string {
 			{"2", "compact view"},
 			{"3", "mini graph view"},
 			{"m", "cycle these views"},
+			{"j / k", "scroll overlays"},
 			{"esc", "close overlay"},
 			{"?", "toggle help"},
 		}},
 		{"display", []item{
 			{"h", "hide/show screen chrome"},
+			{"o", "settings menu"},
 			{"d", "filter both/down/up"},
 			{"t", "theme picker"},
 			{"S", "scale auto/linear/sqrt"},
@@ -577,8 +602,9 @@ func renderIfaceDetails(m Model) string {
 	}
 
 	labelStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(theme.GetTextDimColor())).Width(8)
+	var detail []string
 	addDetail := func(label, value string) {
-		rows = append(rows, "  "+labelStyle.Render(label)+"  "+theme.Soft().Render(value))
+		detail = append(detail, "  "+labelStyle.Render(label)+"  "+theme.Soft().Render(value))
 	}
 	if d.HardwareAddr != "" && d.HardwareAddr != "00:00:00:00:00:00" {
 		addDetail("hardware", d.HardwareAddr)
@@ -597,9 +623,6 @@ func renderIfaceDetails(m Model) string {
 	if d.Mtu > 0 {
 		addDetail("mtu", theme.Soft().Render(fmt.Sprintf("%d", d.Mtu)))
 	}
-	if !m.hideChrome {
-		rows = append(rows, "", "  "+theme.Dim().Render("esc  close"), "")
-	}
 
 	w, h := m.width, m.height
 	if w <= 0 {
@@ -608,6 +631,41 @@ func renderIfaceDetails(m Model) string {
 	if h <= 0 {
 		h = 24
 	}
+
+	// Window the detail rows so j/k can scroll long interface listings.
+	chrome := 0
+	if !m.hideChrome {
+		chrome = 6
+	}
+	visible := h - chrome
+	if visible < 3 {
+		visible = 3
+	}
+	start := m.over.ifaceScroll
+	if start < 0 {
+		start = 0
+	}
+	maxStart := len(detail) - visible
+	if maxStart < 0 {
+		maxStart = 0
+	}
+	if start > maxStart {
+		start = maxStart
+	}
+	window := detail
+	if len(detail) > visible {
+		window = detail[start : start+visible]
+	}
+	rows = append(rows, window...)
+
+	if !m.hideChrome {
+		more := ""
+		if start > 0 || start+visible < len(detail) {
+			more = " · j/k scroll"
+		}
+		rows = append(rows, "", "  "+theme.Dim().Render("esc  close"+more), "")
+	}
+
 	return centerFrame(overlayBox(rows, lipgloss.Color(theme.GetBorderColor()), w, h), w, h)
 }
 
@@ -634,10 +692,22 @@ func renderProcesses(m Model) string {
 		if maxRows < 5 {
 			maxRows = 5
 		}
-		list := m.procs
-		if len(list) > maxRows {
-			list = list[:maxRows]
+		start := m.over.procScroll
+		if start < 0 {
+			start = 0
 		}
+		maxStart := len(m.procs) - maxRows
+		if maxStart < 0 {
+			maxStart = 0
+		}
+		if start > maxStart {
+			start = maxStart
+		}
+		end := start + maxRows
+		if end > len(m.procs) {
+			end = len(m.procs)
+		}
+		list := m.procs[start:end]
 		innerW := max(contentW-8, 20)
 		pidW := min(7, max(4, innerW/5))
 		connW := min(7, max(5, innerW/5))
@@ -663,7 +733,11 @@ func renderProcesses(m Model) string {
 		}
 	}
 	if !m.hideChrome {
-		rows = append(rows, "", "  "+theme.Dim().Render("esc  close"), "")
+		more := ""
+		if m.over.procScroll > 0 || m.over.procScroll+max(1, h-10) < len(m.procs) {
+			more = " · j/k scroll"
+		}
+		rows = append(rows, "", "  "+theme.Dim().Render("esc  close"+more), "")
 	}
 
 	return centerFrame(overlayBox(rows, lipgloss.Color(theme.GetBorderColor()), w, h), w, h)
@@ -737,12 +811,11 @@ func renderThemes(m Model) string {
 	}
 
 	var rows []string
-	hintLine := "preview  j/k   ·   apply  enter   ·   return  esc"
 	if !m.hideChrome {
-		rows = append(rows, "  "+title, "  "+theme.Dim().Render(hintLine), "")
+		rows = append(rows, "  "+title, "")
 	}
 	previousGroup := ""
-	if showIndicators && startIdx > 0 {
+	if showIndicators && startIdx > 0 && !m.hideChrome {
 		rows = append(rows, "  "+theme.Dim().Render("↑ more"))
 	}
 	for i := startIdx; i < endIdx; i++ {
@@ -766,13 +839,17 @@ func renderThemes(m Model) string {
 			swatch = "   "
 		}
 
+		displayName := t.Name
+		if lipgloss.Width(displayName) > nameColW {
+			displayName = truncate(displayName, nameColW)
+		}
 		var cursor, nameStr string
 		if selected {
 			cursor = lipgloss.NewStyle().Foreground(accentColor).Bold(true).Render(">")
-			nameStr = lipgloss.NewStyle().Foreground(lipgloss.Color(theme.GetTextBrightColor())).Bold(true).Render(fmt.Sprintf("%-*s", nameColW, t.Name))
+			nameStr = lipgloss.NewStyle().Foreground(lipgloss.Color(theme.GetTextBrightColor())).Bold(true).Render(fmt.Sprintf("%-*s", nameColW, displayName))
 		} else {
 			cursor = " "
-			nameStr = theme.Muted().Render(fmt.Sprintf("%-*s", nameColW, t.Name))
+			nameStr = theme.Muted().Render(fmt.Sprintf("%-*s", nameColW, displayName))
 		}
 
 		// Layout: "  cursor swatch  name"

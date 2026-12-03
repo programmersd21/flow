@@ -103,3 +103,38 @@ func TestTrackerPeaksMonotonicOverSequences(t *testing.T) {
 		t.Errorf("after reset peaks = (%v, %v), want (0, 0)", tr.PeakDown, tr.PeakUp)
 	}
 }
+
+func TestTrackerRecordBytesUsesExactDeltas(t *testing.T) {
+	fixed := time.Date(2026, 7, 5, 10, 0, 0, 0, time.UTC)
+	nowFunc = func() time.Time { return fixed }
+	defer func() { nowFunc = time.Now }()
+
+	tracker := NewTracker()
+	// The displayed rate is a sliding-window average; multiplying it by the
+	// window duration must not decide the traffic total.
+	tracker.RecordBytes(1_000, 500, 123, 45)
+	tracker.RecordBytes(1_000, 500, 77, 55)
+	if tracker.TodayDown != 200 || tracker.TodayUp != 100 {
+		t.Fatalf("totals = %v/%v, want 200/100 exact bytes", tracker.TodayDown, tracker.TodayUp)
+	}
+	if tracker.PeakDown != 1_000 || tracker.PeakUp != 500 {
+		t.Fatalf("peaks = %v/%v, want 1000/500", tracker.PeakDown, tracker.PeakUp)
+	}
+}
+
+func TestTrackerRecordBytesRollsOverAtMidnight(t *testing.T) {
+	day := time.Date(2026, 7, 5, 23, 59, 0, 0, time.UTC)
+	nowFunc = func() time.Time { return day }
+	defer func() { nowFunc = time.Now }()
+
+	tracker := NewTracker()
+	tracker.RecordBytes(10, 10, 100, 100)
+	day = day.Add(2 * time.Minute)
+	tracker.RecordBytes(20, 20, 30, 40)
+	if tracker.TodayDown != 30 || tracker.TodayUp != 40 {
+		t.Fatalf("totals after midnight = %v/%v, want 30/40", tracker.TodayDown, tracker.TodayUp)
+	}
+	if tracker.PeakDown != 20 || tracker.PeakUp != 20 {
+		t.Fatalf("peaks should survive midnight: %v/%v", tracker.PeakDown, tracker.PeakUp)
+	}
+}

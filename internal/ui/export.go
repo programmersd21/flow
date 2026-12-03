@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,27 +57,56 @@ func (m Model) exportSnapshot() (string, error) {
 	}
 
 	base := filepath.Join(dir, "flow-"+stamp)
-	ansiPath := uniquePath(base + ".ansi")
-	if err := os.WriteFile(ansiPath, []byte(frame), 0o644); err != nil {
+	ansi, ansiPath, err := createUnique(base + ".ansi")
+	if err != nil {
 		return "", err
 	}
-	txtPath := uniquePath(base + ".txt")
-	if err := os.WriteFile(txtPath, []byte(stripANSISeq(frame)), 0o644); err != nil {
+	if _, err := io.WriteString(ansi, frame); err != nil {
+		_ = ansi.Close()
+		_ = os.Remove(ansiPath)
+		return "", err
+	}
+	if err := ansi.Close(); err != nil {
+		_ = os.Remove(ansiPath)
+		return "", err
+	}
+
+	txt, txtPath, err := createUnique(base + ".txt")
+	if err != nil {
+		_ = os.Remove(ansiPath)
+		return "", err
+	}
+	if _, err := io.WriteString(txt, stripANSISeq(frame)); err != nil {
+		_ = txt.Close()
+		_ = os.Remove(txtPath)
+		_ = os.Remove(ansiPath)
+		return "", err
+	}
+	if err := txt.Close(); err != nil {
+		_ = os.Remove(txtPath)
+		_ = os.Remove(ansiPath)
 		return "", err
 	}
 	return ansiPath, nil
 }
 
-func uniquePath(path string) string {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return path
-	}
+// createUnique atomically claims a filename with O_EXCL. Check-then-write can
+// let two concurrent exports choose the same path and silently overwrite one.
+func createUnique(path string) (*os.File, string, error) {
 	ext := filepath.Ext(path)
 	stem := strings.TrimSuffix(path, ext)
-	for i := 1; ; i++ {
-		cand := fmt.Sprintf("%s-%d%s", stem, i, ext)
-		if _, err := os.Stat(cand); os.IsNotExist(err) {
-			return cand
+	for i := 0; ; i++ {
+		cand := path
+		if i > 0 {
+			cand = fmt.Sprintf("%s-%d%s", stem, i, ext)
 		}
+		f, err := os.OpenFile(cand, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return nil, "", err
+		}
+		return f, cand, nil
 	}
 }

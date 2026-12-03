@@ -74,25 +74,46 @@ func NewTracker() *Tracker {
 	return &Tracker{Year: y, Month: m, Day: d}
 }
 
-// Record updates peaks and today totals. intervalSecs is the sample interval.
-func (t *Tracker) Record(downBps, upBps, intervalSecs float64) {
-	now := nowFunc()
-	y, m, d := now.Date()
-	if y != t.Year || m != t.Month || d != t.Day {
-		t.TodayDown = 0
-		t.TodayUp = 0
-		t.Year = y
-		t.Month = m
-		t.Day = d
+// rollDay resets totals when the calendar date changes.
+func (t *Tracker) rollDay() {
+	y, m, d := nowFunc().Date()
+	if y == t.Year && m == t.Month && d == t.Day {
+		return
 	}
+	t.TodayDown = 0
+	t.TodayUp = 0
+	t.Year = y
+	t.Month = m
+	t.Day = d
+}
+
+func (t *Tracker) recordPeaks(downBps, upBps float64) {
 	if downBps > t.PeakDown {
 		t.PeakDown = downBps
 	}
 	if upBps > t.PeakUp {
 		t.PeakUp = upBps
 	}
+}
+
+// Record updates peaks and today totals. intervalSecs is the sample interval.
+// It is kept for callers that only have smoothed rates; byte accounting should
+// use RecordBytes so overlapping display windows cannot double-count traffic.
+func (t *Tracker) Record(downBps, upBps, intervalSecs float64) {
+	t.rollDay()
+	t.recordPeaks(downBps, upBps)
 	t.TodayDown += downBps * intervalSecs
 	t.TodayUp += upBps * intervalSecs
+}
+
+// RecordBytes adds exact non-overlapping byte deltas to today's totals while
+// tracking peaks from the displayed rates. Intervals and sliding windows play
+// no part here: the bytes came from actual counter differences.
+func (t *Tracker) RecordBytes(downBps, upBps float64, downBytes, upBytes uint64) {
+	t.rollDay()
+	t.recordPeaks(downBps, upBps)
+	t.TodayDown += float64(downBytes)
+	t.TodayUp += float64(upBytes)
 }
 
 func (t *Tracker) ResetPeaks() {

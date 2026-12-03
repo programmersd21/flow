@@ -104,8 +104,8 @@ func TestAllThemesProduceVisibleWaveform(t *testing.T) {
 
 func TestAtelierHousePaletteAndLinearThemeAreAvailable(t *testing.T) {
 	defer SetTheme("default")
-	if len(themes) != 12 {
-		t.Fatalf("built-in theme count = %d, want 12", len(themes))
+	if len(themes) != 18 {
+		t.Fatalf("built-in theme count = %d, want 18", len(themes))
 	}
 	if down, up := ThemeSwatches("atelier"); down != "#69c49b" || up != "#5ebfd1" {
 		t.Fatalf("atelier accents = %q/%q, want bright sage/cyan", down, up)

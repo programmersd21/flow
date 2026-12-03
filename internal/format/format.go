@@ -7,6 +7,7 @@ import (
 	"strings"
 	"text/template"
 	"time"
+	"unicode"
 )
 
 // disabled reports whether color output is suppressed.
@@ -51,11 +52,7 @@ var funcs = template.FuncMap{
 		if n <= 0 {
 			return ""
 		}
-		r := []rune(s)
-		if len(r) >= n {
-			return string(r[:n])
-		}
-		return s + strings.Repeat(" ", n-len(r))
+		return PadToWidth(s, n)
 	},
 	"color": func(name, s string) string {
 		if disabled() {
@@ -172,4 +169,88 @@ func RenderTemplate(tmplStr string, data Data) (string, error) {
 // FormatTime renders t in RFC3339Nano, always UTC.
 func FormatTime(t time.Time) string {
 	return t.UTC().Format(time.RFC3339Nano)
+}
+
+// VisibleWidth counts the terminal cells a string occupies. Rune count is not
+// enough: CJK and emoji take two cells, combining marks take none, and ANSI
+// escapes take none. This is an approximation of wcwidth using Unicode ranges
+// available in the standard library, without pulling in a new dependency.
+func VisibleWidth(s string) int {
+	w := 0
+	esc := false
+	for _, r := range s {
+		if esc {
+			if r >= 0x40 && r <= 0x7e {
+				esc = false
+			}
+			continue
+		}
+		if r == 0x1b {
+			esc = true
+			continue
+		}
+		w += runeCells(r)
+	}
+	return w
+}
+
+// PadToWidth pads or truncates s to exactly width visible terminal cells,
+// keeping ANSI escape sequences intact.
+func PadToWidth(s string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	var b strings.Builder
+	cells, esc := 0, false
+	for _, r := range s {
+		if esc {
+			b.WriteRune(r)
+			if r >= 0x40 && r <= 0x7e {
+				esc = false
+			}
+			continue
+		}
+		if r == 0x1b {
+			esc = true
+			b.WriteRune(r)
+			continue
+		}
+		c := runeCells(r)
+		if cells+c > width {
+			break
+		}
+		b.WriteRune(r)
+		cells += c
+	}
+	for cells < width {
+		b.WriteByte(' ')
+		cells++
+	}
+	return b.String()
+}
+
+func runeCells(r rune) int {
+	if r < 0x20 || (r >= 0x7f && r < 0xa0) {
+		return 0
+	}
+	if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || unicode.Is(unicode.Cf, r) {
+		return 0
+	}
+	switch {
+	case r == 0x2329, r == 0x232a,
+		r >= 0x1100 && r <= 0x115f,
+		r >= 0x2e80 && r <= 0xa4cf && r != 0x303f,
+		r >= 0xac00 && r <= 0xd7a3,
+		r >= 0xf900 && r <= 0xfaff,
+		r >= 0xfe10 && r <= 0xfe19,
+		r >= 0xfe30 && r <= 0xfe6f,
+		r >= 0xff00 && r <= 0xff60,
+		r >= 0xffe0 && r <= 0xffe6,
+		r >= 0x1f300 && r <= 0x1f64f,
+		r >= 0x1f900 && r <= 0x1f9ff,
+		r >= 0x20000 && r <= 0x3fffd:
+		return 2
+	default:
+		return 1
+	}
 }

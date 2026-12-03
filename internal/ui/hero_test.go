@@ -22,20 +22,20 @@ func baseModel(t testing.TB, w, h int) Model {
 func TestHeroDigitsUseShadedDirectionalGradients(t *testing.T) {
 	defer theme.SetTheme("atelier")
 	theme.SetTheme("atelier")
-	down := renderHeroDigits(2_000_000, false, true)
-	up := renderHeroDigits(2_000_000, false, false)
+	down := renderHeroDigits(2_000_000, false, true, false)
+	up := renderHeroDigits(2_000_000, false, false, false)
 	for row := range down {
 		if lipgloss.Width(down[row]) != lipgloss.Width(up[row]) {
 			t.Fatalf("row %d widths differ: down=%d up=%d", row, lipgloss.Width(down[row]), lipgloss.Width(up[row]))
 		}
 	}
-	if heroDigitStyle(0, true).GetForeground() == heroDigitStyle(digitSize-1, true).GetForeground() {
+	if heroDigitStyle(0, true, true).GetForeground() == heroDigitStyle(digitSize-1, true, true).GetForeground() {
 		t.Fatal("download digits should shade across their five rows")
 	}
-	if heroDigitStyle(0, false).GetForeground() == heroDigitStyle(digitSize-1, false).GetForeground() {
+	if heroDigitStyle(0, false, true).GetForeground() == heroDigitStyle(digitSize-1, false, true).GetForeground() {
 		t.Fatal("upload digits should shade across their five rows")
 	}
-	if heroDigitStyle(0, true).GetForeground() == heroDigitStyle(0, false).GetForeground() {
+	if heroDigitStyle(0, true, true).GetForeground() == heroDigitStyle(0, false, true).GetForeground() {
 		t.Fatal("download and upload gradients should remain distinct")
 	}
 }
@@ -60,17 +60,21 @@ func TestWindowCycling(t *testing.T) {
 	}
 }
 
-func TestLiveGlowUsesADeepToBrightTrailingGradient(t *testing.T) {
+func TestLiveGlowStaysBelowTheBrightestStep(t *testing.T) {
 	c := render.NewCanvas(4, 1)
 	c.Set(4, 0)
 	c.SetColor(2, 0, "1")
 	c.Set(6, 0)
 	c.SetColor(3, 0, "1")
-	brightenNowColumn(c, &render.LUT{Palette: []string{"4", "12"}})
+	lut := &render.LUT{Palette: []string{"1", "4", "7", "12"}}
+	brightenNowColumn(c, lut, false)
 
 	got := strings.Join(c.RenderLinesCap(render.Cap16), "")
-	if !strings.Contains(got, "\x1b[34m") || !strings.Contains(got, "\x1b[94m") {
-		t.Fatalf("trailing glow did not shade into its bright edge: %q", got)
+	if !strings.Contains(got, "\x1b[") {
+		t.Fatalf("trailing glow produced no color: %q", got)
+	}
+	if strings.Contains(got, "\x1b[94m") {
+		t.Fatalf("live edge used the brightest palette step: %q", got)
 	}
 }
 
@@ -177,8 +181,8 @@ func TestJoinCenteredStableAcrossValues(t *testing.T) {
 		var baseline []int
 		for _, down := range group {
 			pair := [2]float64{down, 197}
-			dn := renderHeroDigits(pair[0], false, true)
-			up := renderHeroDigits(pair[1], false, false)
+			dn := renderHeroDigits(pair[0], false, true, false)
+			up := renderHeroDigits(pair[1], false, false, false)
 			dn = append(dn, renderHeroCaption(pair[0], false, true, "peak 4.5 MB/s"))
 			up = append(up, renderHeroCaption(pair[1], false, false, "session 1.1 GB"))
 			rows := joinCentered(dn, up, width)
@@ -241,5 +245,18 @@ func TestHeroPairCenteredOnScreen(t *testing.T) {
 		if d := lm - (w - rm); d < -2 || d > 2 {
 			t.Errorf("w=%d: digit pair not centered (margins %d/%d)", w, lm, w-rm)
 		}
+	}
+}
+
+func TestBigDigitShadingIsOptIn(t *testing.T) {
+	flat := heroDigitStyle(0, true, false)
+	flatBottom := heroDigitStyle(digitSize-1, true, false)
+	if flat.GetForeground() != flatBottom.GetForeground() {
+		t.Fatal("big digits must be flat when shading is off")
+	}
+	shaded := heroDigitStyle(0, true, true)
+	shadedBottom := heroDigitStyle(digitSize-1, true, true)
+	if shaded.GetForeground() == shadedBottom.GetForeground() {
+		t.Fatal("shaded big digits must vary by row")
 	}
 }

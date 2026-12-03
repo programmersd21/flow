@@ -36,7 +36,7 @@ jobs:
       - name: Read VERSION
         id: version
         run: |
-          VERSION=$(cat VERSION | tr -d '[:space:]')
+          VERSION=$(tr -d '[:space:]' < VERSION)
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
 
@@ -49,34 +49,57 @@ jobs:
           fi
           echo "Version ${VERSION} is valid semver."
 
-      - name: Check tag does not already exist
+      # Publication uses the same gate as CI. A release must never be built
+      # from a tree that would fail the ordinary pull-request checks.
+      - name: Install golangci-lint (pinned)
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.1.6
+
+      - name: Quality gate
+        run: make check
+
+      - name: CLI smoke test
+        run: make smoke
+
+      - name: Cross-compile release targets
+        run: make cross
+
+      - name: Create or verify release tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           TAG="${{ steps.version.outputs.tag }}"
-          if git ls-remote --tags origin | grep -q "refs/tags/${TAG}$"; then
-            echo "ERROR: Tag ${TAG} already exists. Bump VERSION before releasing."
-            exit 1
+          SHA=$(git rev-parse HEAD)
+
+          if git ls-remote --tags origin "refs/tags/${TAG}" | grep -q "refs/tags/${TAG}$"; then
+            git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
+            TARGET=$(git rev-list -n 1 "$TAG")
+            if [ "$TARGET" != "$SHA" ]; then
+              echo "ERROR: ${TAG} exists at ${TARGET}, not ${SHA}. Refusing to retarget a published tag."
+              exit 1
+            fi
+            echo "Tag ${TAG} already points at ${SHA}; reusing it for an idempotent retry."
+          else
+            git config user.name  "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag "$TAG" -m "Release $TAG"
+            git push origin "$TAG"
+            echo "Created tag ${TAG} at ${SHA}."
           fi
-          echo "Tag ${TAG} is new — proceeding."
 
-      - name: Vet
-        run: go vet ./...
-
-      - name: Test
-        run: go test ./... -race
-
-      - name: Create and push git tag
-        run: |
-          TAG="${{ steps.version.outputs.tag }}"
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag "$TAG" -m "Release $TAG"
-          git push origin "$TAG"
+          # A retry after a partial publication must be able to upload the
+          # artifacts again. The tag stays fixed; only the release object is
+          # recreated from the verified commit.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Removing incomplete release ${TAG} for a clean retry."
+            gh release delete "$TAG" --yes --cleanup-tag=false
+          fi
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
-          version: latest
+          version: v2.5.1
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}

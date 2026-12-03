@@ -20,16 +20,18 @@ import (
 )
 
 type UIConfig struct {
-	View       string `toml:"view"`
-	FPS        int    `toml:"fps"`
-	Animations *bool  `toml:"animations"`
-	LaunchAnim *bool  `toml:"launch_animation"`
-	Glyphs     string `toml:"glyphs"`
-	Gradient   *bool  `toml:"gradient"`
-	Glow       *bool  `toml:"glow"`
-	Mirrored   *bool  `toml:"mirrored"`
-	IEC        bool   `toml:"iec"`
-	MaxWidth   int    `toml:"max_width"`
+	View         string `toml:"view"`
+	FPS          int    `toml:"fps"`
+	Animations   *bool  `toml:"animations"`
+	LaunchAnim   *bool  `toml:"launch_animation"`
+	Glyphs       string `toml:"glyphs"`
+	Gradient     *bool  `toml:"gradient"`
+	Glow         *bool  `toml:"glow"`
+	Ripple       *bool  `toml:"ripple"`
+	DigitShading *bool  `toml:"digit_shading"`
+	Mirrored     *bool  `toml:"mirrored"`
+	IEC          bool   `toml:"iec"`
+	MaxWidth     int    `toml:"max_width"`
 }
 
 type GraphConfig struct {
@@ -102,22 +104,25 @@ type Config struct {
 
 func Defaults() Config {
 	yes := true
+	no := false
 	return Config{
-		Refresh:    duration{100 * time.Millisecond},
-		History:    60,
-		Theme:      "atelier",
-		Unit:       "auto",
-		Interface:  "auto",
+		Refresh:   duration{100 * time.Millisecond},
+		History:   60,
+		Theme:     "atelier",
+		Unit:      "auto",
+		Interface: "auto",
 		UI: UIConfig{
-			View:       "hero",
-			FPS:        60,
-			Animations: &yes,
-			LaunchAnim: &yes,
-			Glyphs:     "auto",
-			Gradient:   &yes,
-			Glow:       &yes,
-			Mirrored:   &yes,
-			MaxWidth:   100,
+			View:         "hero",
+			FPS:          60,
+			Animations:   &yes,
+			LaunchAnim:   &yes,
+			Glyphs:       "auto",
+			Gradient:     &yes,
+			Glow:         &yes,
+			Ripple:       &yes,
+			DigitShading: &no,
+			Mirrored:     &yes,
+			MaxWidth:     100,
 		},
 		Graph: GraphConfig{
 			Window:   "60s",
@@ -203,7 +208,11 @@ func (c *Config) syncLegacy() {
 var validViews = map[string]bool{"hero": true, "compact": true, "mini": true, "tiny": true}
 var validUnits = map[string]bool{"auto": true, "kb": true, "mb": true, "gb": true}
 var validGlyphs = map[string]bool{"auto": true, "braille": true, "blocks": true, "ascii": true}
-var validScales = map[string]bool{"auto": true, "log": true, "sqrt": true, "fixed": true}
+
+// The runtime graph cycles auto, linear and sqrt. Config accepts the same
+// three values; log and fixed were advertised but never implemented and are
+// rejected with a warning rather than silently ignored.
+var validScales = map[string]bool{"auto": true, "linear": true, "sqrt": true}
 
 // validMethods lists accepted [latency].method values. ICMP is accepted for
 // compatibility but measured over TCP; validate warns about that.
@@ -285,11 +294,6 @@ func (c *Config) validate() error {
 		warn("graph.window %q unrecognized; using 60s", c.Graph.Window)
 		c.Graph.Window = "60s"
 	}
-	if strings.ToLower(c.Graph.Scale) == "fixed" && strings.TrimSpace(c.Graph.FixedMax) == "" {
-		warn("graph.fixed_max empty while scale=fixed; using 100MB/s")
-		c.Graph.FixedMax = "100MB/s"
-	}
-
 	if len(problems) == 0 {
 		return nil
 	}
@@ -333,6 +337,18 @@ func (c Config) GlowEnabled() bool {
 	return c.UI.Glow == nil || *c.UI.Glow
 }
 
+// RippleEnabled controls the traveling burst highlight. Reduced motion
+// disables it at the UI layer regardless of this value.
+func (c Config) RippleEnabled() bool {
+	return c.UI.Ripple == nil || *c.UI.Ripple
+}
+
+// DigitShadingEnabled is opt-in: big digits render as one clean color by
+// default, with the graded top-to-bottom treatment available for screenshots.
+func (c Config) DigitShadingEnabled() bool {
+	return c.UI.DigitShading != nil && *c.UI.DigitShading
+}
+
 func (c Config) MirroredEnabled() bool {
 	return c.UI.Mirrored == nil || *c.UI.Mirrored
 }
@@ -355,6 +371,19 @@ func (c Config) HistoryEnabled() bool {
 		return true
 	}
 	return *c.Storage.Enabled
+}
+
+// ScaleMode maps the configured graph scale to the runtime presentation mode:
+// 0 auto, 1 linear, 2 sqrt. Validation has already rejected unknown values.
+func (c Config) ScaleMode() int {
+	switch strings.ToLower(strings.TrimSpace(c.Graph.Scale)) {
+	case "linear":
+		return 1
+	case "sqrt":
+		return 2
+	default:
+		return 0
+	}
 }
 
 // WindowSeconds converts graph.window ("60s", "5m", "1h", "24h") to seconds.
@@ -481,15 +510,30 @@ func writeFile(path string, cfg Config) error {
 		return err
 	}
 	data := []byte(render(cfg))
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	// A unique temp file avoids collisions between simultaneous instances,
+	// which a shared "<path>.tmp" name cannot prevent.
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*.tmp")
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp) // do not leave a stale temp file behind
+	name := tmp.Name()
+	defer func() { _ = os.Remove(name) }()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
 		return err
 	}
-	return nil
+	if err := tmp.Chmod(0o644); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }
 
 // Reload re-reads the config from disk. Missing keys fall back to the built-in

@@ -1,6 +1,6 @@
 BINARY    := flow
 CMD       := ./cmd/flow
-VERSION   := v$(shell cat VERSION 2>/dev/null || echo "0.4.0")
+VERSION   := $(shell tr -d '[:space:]' < VERSION 2>/dev/null || echo "0.4.2")
 LDFLAGS   := -ldflags "-s -w -X main.version=$(VERSION)"
 GOFLAGS   :=
 
@@ -93,10 +93,10 @@ fmt:
 
 ## fmt-check: fail if anything is unformatted (no writes)
 fmt-check:
-	@out=$(gofmt -l . 2>/dev/null); \
-	if [ -n "$out" ]; then \
-		echo "not gofmt'd:"; echo "$out"; \
-		gofmt -d internal/config/config.go; exit 1; \
+	@out="$$(gofmt -l . 2>/dev/null)"; \
+	if [ -n "$$out" ]; then \
+		echo "not gofmt'd:"; echo "$$out"; \
+		gofmt -d $$out; exit 1; \
 	fi
 
 ## vet: run go vet

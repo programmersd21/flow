@@ -412,3 +412,21 @@ func TestWindowParsing(t *testing.T) {
 		t.Error("an unrecognized window should warn, not silently become 60s")
 	}
 }
+
+func TestScaleModeAndUnsupportedScales(t *testing.T) {
+	for scale, want := range map[string]int{
+		"auto": 0, "linear": 1, "sqrt": 2, "cubic": 0, "fixed": 0, "log": 0,
+	} {
+		cfg := Defaults()
+		cfg.Graph.Scale = scale
+		if got := cfg.ScaleMode(); got != want {
+			t.Errorf("ScaleMode(%q) = %d, want %d", scale, got, want)
+		}
+	}
+
+	cfg := Defaults()
+	cfg.Graph.Scale = "fixed"
+	if err := cfg.validate(); err == nil {
+		t.Fatal("graph.scale=fixed must warn: it has no runtime implementation")
+	}
+}

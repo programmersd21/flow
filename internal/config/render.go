@@ -39,28 +39,30 @@ func render(c Config) string {
 `)
 	p(`[ui]`)
 	p(`view      = %q      # hero | compact | mini | tiny`, c.UI.View)
-	p(`fps       = %d       # animation clock (15..120); hot-reloaded`, c.UI.FPS)
+	p(`fps       = %d       # reserved; the animation clock is fixed`, c.UI.FPS)
 	p(`animations = %s     # false disables every transition`, boolPtrStr(c.UI.Animations, true))
 	p(`launch_animation = %s`, boolPtrStr(c.UI.LaunchAnim, true))
 	p(`glyphs    = %q      # auto | braille | blocks | ascii`, c.UI.Glyphs)
 	p(`gradient  = %s     # false renders flat bands`, boolPtrStr(c.UI.Gradient, true))
-	p(`glow      = %s     # crest highlight`, boolPtrStr(c.UI.Glow, true))
+	p(`glow      = %s     # soft live-edge shading at the right of the graph`, boolPtrStr(c.UI.Glow, true))
+	p(`ripple    = %s     # subtle traveling burst highlight`, boolPtrStr(c.UI.Ripple, true))
+	p(`digit_shading = %s # off by default: flat big digits for a clean look`, boolPtrStr(c.UI.DigitShading, false))
 	p(`mirrored  = %s     # download above the axis, upload below`, boolPtrStr(c.UI.Mirrored, true))
-	p(`iec       = %s     # true uses 1024-based units (MiB) instead of 1000-based (MB)`, boolStr(c.UI.IEC))
-	p(`max_width = %d      # content column cap; centered when wider`, c.UI.MaxWidth)
+	p(`iec       = %s     # reserved; unit conversion is fixed`, boolStr(c.UI.IEC))
+	p(`max_width = %d      # reserved; layout follows the terminal width`, c.UI.MaxWidth)
 
 	b.WriteString(`
 # ─── graph ─────────────────────────────────────────────────────────────────
 `)
 	p(`[graph]`)
 	p(`window        = %q     # 60s | 5m | 15m | 1h | 24h   (also the w key)`, c.Graph.Window)
-	p(`scale         = %q     # auto | log | sqrt | fixed    (also the S key)`, c.Graph.Scale)
-	p(`fixed_max     = %q     # ceiling when scale = "fixed"`, c.Graph.FixedMax)
-	p(`shared_scale  = %s    # true scales both halves together`, boolStr(c.Graph.SharedScale))
+	p(`scale         = %q     # auto | linear | sqrt   (also the S key)`, c.Graph.Scale)
+	p(`fixed_max     = %q     # reserved; the ceiling is automatic`, c.Graph.FixedMax)
+	p(`shared_scale  = %s    # reserved; each half scales independently`, boolStr(c.Graph.SharedScale))
 	p(`smoothing     = %.2f    # display EMA 0..1; raw data still feeds peaks/JSON`, c.Graph.Smoothing)
 	p(`peak_hold     = %s    # accepted for compatibility; the peak value is shown in the hero caption`, boolPtrStr(c.Graph.PeakHold, true))
 	p(`gridlines     = %s    # faint midpoint rule, visible where the wave has no fill (G key)`, boolPtrStr(c.Graph.Gridlines, true))
-	p(`floor         = %q   # minimum y-max so noise does not fill the screen`, c.Graph.Floor)
+	p(`floor         = %q   # reserved; the floor is fixed`, c.Graph.Floor)
 
 	b.WriteString(`
 # ─── latency ───────────────────────────────────────────────────────────────
@@ -78,19 +80,19 @@ func render(c Config) string {
 `)
 	p(`[storage]`)
 	p(`enabled        = %s    # false stops all writes`, boolPtrStr(c.Storage.Enabled, true))
-	p(`retention_days = %d     # older daily totals are pruned`, c.Storage.RetentionDays)
+	p(`retention_days = %d     # reserved; retained totals do not expire`, c.Storage.RetentionDays)
 
 	b.WriteString(`
 # ─── processes ─────────────────────────────────────────────────────────────
 `)
 	p(`[processes]`)
-	p(`resolve_dns = %s    # reverse DNS is off by default`, boolStr(c.Processes.ResolveDNS))
+	p(`resolve_dns = %s    # reserved; reverse DNS is not implemented`, boolStr(c.Processes.ResolveDNS))
 
 	b.WriteString(`
 # ─── geoip (optional, local only) ──────────────────────────────────────────
 `)
 	p(`[geoip]`)
-	p(`db_path = %q    # path to a local MaxMind DB; empty disables labels`, c.GeoIP.DBPath)
+	p(`db_path = %q    # reserved; local GeoIP lookup is not implemented`, c.GeoIP.DBPath)
 
 	b.WriteString(`
 # ─── export ────────────────────────────────────────────────────────────────

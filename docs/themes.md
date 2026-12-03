@@ -1,18 +1,34 @@
 # themes
 
-`flow` ships with 12 built-in themes and loads custom ones from your config
+`flow` ships with 18 built-in themes and loads custom ones from your config
 directory.
 
 ## built-in themes
 
-`atelier`, `linear`, `nord`, `dracula`, `gruvbox`, `forest`,
-`monochrome`, `catppuccin`, `tokyo-night`, `rose-pine`, `kanagawa`, `ansi`.
+`atelier`, `linear`, `one-dark`, `everforest`, `solarized`, `monokai`, `ayu`,
+`github`, `nord`, `dracula`, `gruvbox`, `forest`, `kanagawa`, `monochrome`,
+`catppuccin`, `tokyo-night`, `rose-pine`, `ansi`.
 
 `atelier` is the default flow palette: sea-glass greens for download and vivid
 cyan for upload, with brighter supporting text and a shaded five-stop graph
 gradient. Existing config files that set `theme = "default"` continue to work
 and now select `atelier`; `default` is not a separate picker entry.
 `linear` pairs indigo and mint for a sharper, cooler look.
+
+`one-dark` is the classic Atom/One Dark aesthetic: blue, purple, green and
+orange on a deep slate background.
+
+`everforest` brings warm forest greens, muted reds and soft cream backgrounds.
+
+`solarized` uses Ethan Schoonover's iconic muted blue, cyan, yellow and orange.
+
+`monokai` is the classic vibrant pink, green, yellow and cyan palette.
+
+`ayu` is a restrained palette with warm backgrounds, orange accents and cool
+blues.
+
+`github` uses GitHub's familiar dark palette with balanced blues, greens and
+subtle neutrals.
 
 `ansi` steps through terminal palette indexes instead of RGB, so `flow` blends
 into whatever colorscheme your terminal defines. Waveform colors are emitted as

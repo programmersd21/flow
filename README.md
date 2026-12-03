@@ -3,7 +3,7 @@
 <p align="center">
   <strong>see ur network breathe</strong>
   <br>
-  live bandwidth · mirrored braille graphs · latency · 12 themes
+  live bandwidth · mirrored braille graphs · latency · 18 themes
 </p>
 
 <p align="center">
@@ -18,6 +18,7 @@
   <a href="https://aur.archlinux.org/packages/flow-network-monitor-bin"><img src="https://img.shields.io/aur/version/flow-network-monitor-bin?style=for-the-badge&logo=archlinux&logoColor=white&labelColor=334a45&color=a6d189" alt="aur package version"></a>
   <img src="https://img.shields.io/badge/telemetry-none-5ebfd1?style=for-the-badge&logo=proton&logoColor=white&labelColor=334a45" alt="no telemetry">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/programmersd21/flow?style=for-the-badge&logo=opensourceinitiative&logoColor=white&labelColor=334a45&color=a6d189" alt="mit license"></a>
+  <a href="https://github.com/sponsors/programmersd21"><img src="https://img.shields.io/badge/sponsor_on_github-support_flow-5ebfd1?style=for-the-badge&logo=githubsponsors&logoColor=white&labelColor=334a45" alt="sponsor flow on github"></a>
 </p>
 
 <p align="center">
@@ -93,7 +94,7 @@ tui. use `--json`, `--json-stream`, or `--format` for scripts.
 | rate display | stable, shaded digits with peak and daily transfer totals |
 | layouts | hero, compact, mini, and tiny status-bar views |
 | network details | interface information, latency, and active network processes |
-| themes | 12 built-in palettes, custom TOML themes, and live preview |
+| themes | 18 built-in palettes, custom TOML themes, and live preview |
 | resilient sampling | retries transient interface read failures without stopping the monitor |
 | output | json snapshots, json streams, custom format strings, and `.ansi` / `.txt` snapshots |
 | terminal support | reduced motion, no-color output, and adaptive layouts |
@@ -105,6 +106,7 @@ tui. use `--json`, `--json-stream`, or `--format` for scripts.
 | `1` / `2` / `3` | hero / compact / mini |
 | `m` | cycle layouts |
 | `h` | hide or restore screen chrome for clean screenshots |
+| `o` | settings menu (digit shading, glow, ripple, motion) |
 | `?` | help |
 | `q` | quit or close the current menu |
 | `t` | theme picker; use `j` / `k` to preview and `enter` to apply |
@@ -115,6 +117,7 @@ tui. use `--json`, `--json-stream`, or `--format` for scripts.
 | `d` | filter download and upload |
 | `S` / `G` | graph scale / midpoint gridline |
 | `s` | export a snapshot |
+| `j` / `k` | scroll help, processes and interface details |
 
 [complete key reference](docs/keys.md)
 
@@ -122,7 +125,8 @@ tui. use `--json`, `--json-stream`, or `--format` for scripts.
 
 `atelier` is the default palette. the picker includes `linear`, `nord`,
 `dracula`, `gruvbox`, `forest`, `monochrome`, `catppuccin`, `tokyo-night`,
-`rose-pine`, `kanagawa`, and `ansi`, plus custom themes.
+`rose-pine`, `kanagawa`, `ansi`, `one-dark`, `everforest`, `solarized`,
+`monokai`, `ayu`, and `github`, plus custom themes.
 
 older config files with `theme = "default"` continue to work and select `atelier`.
 
@@ -170,7 +174,7 @@ run the project checks with `make check`. see [contributing](CONTRIBUTING.md) be
 
 <p align="center">
   <a href="https://github.com/sponsors/programmersd21">
-    <img src="https://img.shields.io/badge/sponsor_on_github-support_flow-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="sponsor flow on github">
+    <img src="https://img.shields.io/badge/sponsor_on_github-support_flow-5ebfd1?style=for-the-badge&logo=githubsponsors&logoColor=white&labelColor=334a45" alt="sponsor flow on github">
   </a>
 </p>
 

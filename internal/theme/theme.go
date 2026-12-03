@@ -33,7 +33,7 @@ type Theme struct {
 	ANSIDownload [5]string
 	ANSIUpload   [5]string
 	ANSILogo     [4]string
-	// Semantic color tokens (v0.4.0)
+	// Semantic color tokens
 	Fg     string
 	Muted  string
 	Subtle string
@@ -232,37 +232,37 @@ var themes = []Theme{
 	},
 	{
 		Name:       "forest",
-		TextDim:    "#34d399", // Emerald
-		TextMuted:  "#6ee7b7", // Soft Green
-		TextSoft:   "#86efac", // Soft Green
-		TextBase:   "#dcfce7", // Very Soft Green
+		TextDim:    "#6ee7b7", // Soft Emerald
+		TextMuted:  "#a7f3d0", // Light Mint
+		TextSoft:   "#bbf7d0", // Soft Leaf
+		TextBase:   "#ecfdf5", // Pale Mint
 		TextBright: "#f0fdf4", // Bright leaf
 		TextPure:   "#ffffff",
-		Border:     "#27272a", // Neutral dark gray
-		Accent:     "#4ade80", // Highlight Green
+		Border:     "#3f3f46", // Lighter neutral gray
+		Accent:     "#86efac", // Light Highlight Green
 		DownloadStops: [5][3]uint8{
-			{0x0d, 0x94, 0x88}, // Ocean Teal
 			{0x14, 0xb8, 0xa6}, // Teal
 			{0x2d, 0xd4, 0xbf}, // Light Teal
+			{0x5e, 0xea, 0xd4}, // Bright Teal
 			{0xa7, 0xf3, 0xd0}, // Emerald Soft
 			{0xff, 0xff, 0xff},
 		},
 		UploadStops: [5][3]uint8{
-			{0x16, 0xa3, 0x4a}, // Forest Green
 			{0x22, 0xc5, 0x5e}, // Leaf Green
 			{0x4a, 0xde, 0x80}, // Light Green
 			{0x86, 0xef, 0xac}, // Soft Green
+			{0xbb, 0xf7, 0xd0}, // Pale Leaf
 			{0xff, 0xff, 0xff},
 		},
-		DownloadBorderStart: [3]uint8{0x0d, 0x94, 0x88},
-		DownloadBorderEnd:   [3]uint8{0x2d, 0xd4, 0xbf},
-		UploadBorderStart:   [3]uint8{0x16, 0xa3, 0x4a},
-		UploadBorderEnd:     [3]uint8{0x4a, 0xde, 0x80},
+		DownloadBorderStart: [3]uint8{0x14, 0xb8, 0xa6},
+		DownloadBorderEnd:   [3]uint8{0x5e, 0xea, 0xd4},
+		UploadBorderStart:   [3]uint8{0x22, 0xc5, 0x5e},
+		UploadBorderEnd:     [3]uint8{0x86, 0xef, 0xac},
 		LogoStops: [4][3]uint8{
-			{0x15, 0x80, 0x3d},
 			{0x22, 0xc5, 0x5e},
-			{0x2d, 0xd4, 0xbf},
-			{0xa7, 0xf3, 0xd0},
+			{0x4a, 0xde, 0x80},
+			{0x5e, 0xea, 0xd4},
+			{0xbb, 0xf7, 0xd0},
 		},
 	},
 	{
@@ -465,6 +465,228 @@ var themes = []Theme{
 			{0x76, 0x94, 0x6a}, // Autumn green
 		},
 	},
+	{
+		Name:       "one-dark",
+		TextDim:    "#4b6584",
+		TextMuted:  "#abb2bf",
+		TextSoft:   "#a6b0c2",
+		TextBase:   "#e4e7eb",
+		TextBright: "#f8f9fa",
+		TextPure:   "#ffffff",
+		Border:     "#3a3f4b",
+		Accent:     "#61afef",
+		DownloadStops: [5][3]uint8{
+			{0x61, 0xaf, 0xef},
+			{0x56, 0xa5, 0x7f},
+			{0x4b, 0x65, 0x84},
+			{0x98, 0xc3, 0x79},
+			{0xe4, 0xe7, 0xeb},
+		},
+		UploadStops: [5][3]uint8{
+			{0x98, 0xc3, 0x79},
+			{0x7f, 0xbb, 0x90},
+			{0x61, 0xaf, 0xef},
+			{0x56, 0xa5, 0x7f},
+			{0xe6, 0xf0, 0xf9},
+		},
+		DownloadBorderStart: [3]uint8{0x61, 0xaf, 0xef},
+		DownloadBorderEnd:   [3]uint8{0x56, 0xa5, 0x7f},
+		UploadBorderStart:   [3]uint8{0x98, 0xc3, 0x79},
+		UploadBorderEnd:     [3]uint8{0x7f, 0xbb, 0x90},
+		LogoStops: [4][3]uint8{
+			{0x61, 0xaf, 0xef},
+			{0x98, 0xc3, 0x79},
+			{0x56, 0xa5, 0x7f},
+			{0x61, 0xaf, 0xef},
+		},
+		Down: "#61afef",
+		Up:   "#98c379",
+	},
+	{
+		Name:       "everforest",
+		TextDim:    "#4a7a58",
+		TextMuted:  "#8f9c97",
+		TextSoft:   "#b7c4bc",
+		TextBase:   "#e8e3df",
+		TextBright: "#ffffff",
+		TextPure:   "#ffffff",
+		Border:     "#3d4a43",
+		Accent:     "#a7c080",
+		DownloadStops: [5][3]uint8{
+			{0x4a, 0x7a, 0x58},
+			{0x7f, 0x9c, 0x77},
+			{0xb7, 0xc4, 0xbc},
+			{0x8f, 0x9c, 0x97},
+			{0xe8, 0xe3, 0xdf},
+		},
+		UploadStops: [5][3]uint8{
+			{0x8f, 0x9c, 0x97},
+			{0xb7, 0xc4, 0xbc},
+			{0x7f, 0x9c, 0x77},
+			{0x4a, 0x7a, 0x58},
+			{0xe5, 0xe0, 0xd8},
+		},
+		DownloadBorderStart: [3]uint8{0x4a, 0x7a, 0x58},
+		DownloadBorderEnd:   [3]uint8{0x7f, 0x9c, 0x77},
+		UploadBorderStart:   [3]uint8{0x8f, 0x9c, 0x97},
+		UploadBorderEnd:     [3]uint8{0xb7, 0xc4, 0xbc},
+		LogoStops: [4][3]uint8{
+			{0x4a, 0x7a, 0x58},
+			{0x7f, 0x9c, 0x77},
+			{0x8f, 0x9c, 0x97},
+			{0x4a, 0x7a, 0x58},
+		},
+		Down: "#4a7a58",
+		Up:   "#8f9c97",
+	},
+	{
+		Name:       "solarized",
+		TextDim:    "#586e75",
+		TextMuted:  "#657b83",
+		TextSoft:   "#93a1a1",
+		TextBase:   "#eee8d5",
+		TextBright: "#fdf6e3",
+		TextPure:   "#ffffff",
+		Border:     "#073642",
+		Accent:     "#268bd2",
+		DownloadStops: [5][3]uint8{
+			{0x26, 0x8b, 0xd2}, // Blue
+			{0x2a, 0xa1, 0x98}, // Cyan
+			{0x58, 0xc4, 0xbc}, // Light Cyan
+			{0x93, 0xe2, 0xdc}, // Pale Cyan
+			{0xfd, 0xf6, 0xe3}, // Base3
+		},
+		UploadStops: [5][3]uint8{
+			{0xb5, 0x89, 0x00}, // Yellow
+			{0xcb, 0x4b, 0x16}, // Orange
+			{0xe0, 0x7a, 0x3f}, // Light Orange
+			{0xf0, 0xb3, 0x7e}, // Pale Orange
+			{0xfd, 0xf6, 0xe3}, // Base3
+		},
+		DownloadBorderStart: [3]uint8{0x26, 0x8b, 0xd2},
+		DownloadBorderEnd:   [3]uint8{0x2a, 0xa1, 0x98},
+		UploadBorderStart:   [3]uint8{0xb5, 0x89, 0x00},
+		UploadBorderEnd:     [3]uint8{0xcb, 0x4b, 0x16},
+		LogoStops: [4][3]uint8{
+			{0x26, 0x8b, 0xd2},
+			{0x2a, 0xa1, 0x98},
+			{0xb5, 0x89, 0x00},
+			{0xcb, 0x4b, 0x16},
+		},
+		Down: "#268bd2",
+		Up:   "#cb4b16",
+	},
+	{
+		Name:       "monokai",
+		TextDim:    "#75715e",
+		TextMuted:  "#f8f8f2",
+		TextSoft:   "#e6db74",
+		TextBase:   "#f8f8f2",
+		TextBright: "#ffffff",
+		TextPure:   "#ffffff",
+		Border:     "#49483e",
+		Accent:     "#a6e22e",
+		DownloadStops: [5][3]uint8{
+			{0xa6, 0xe2, 0x2e},
+			{0x66, 0xd9, 0x73},
+			{0xfe, 0xe2, 0x66},
+			{0xfd, 0xca, 0x21},
+			{0xf8, 0xf8, 0xf2},
+		},
+		UploadStops: [5][3]uint8{
+			{0xfe, 0xe2, 0x66},
+			{0xfd, 0xca, 0x21},
+			{0xa6, 0xe2, 0x2e},
+			{0x66, 0xd9, 0x73},
+			{0xf7, 0xf7, 0xee},
+		},
+		DownloadBorderStart: [3]uint8{0xa6, 0xe2, 0x2e},
+		DownloadBorderEnd:   [3]uint8{0x66, 0xd9, 0x73},
+		UploadBorderStart:   [3]uint8{0xfe, 0xe2, 0x66},
+		UploadBorderEnd:     [3]uint8{0xfd, 0xca, 0x21},
+		LogoStops: [4][3]uint8{
+			{0xa6, 0xe2, 0x2e},
+			{0xfe, 0xe2, 0x66},
+			{0xfd, 0xca, 0x21},
+			{0xa6, 0xe2, 0x2e},
+		},
+		Down: "#a6e22e",
+		Up:   "#fe e268",
+	},
+	{
+		Name:       "ayu",
+		TextDim:    "#8b7ec8",
+		TextMuted:  "#f6f4f0",
+		TextSoft:   "#f0b8c6",
+		TextBase:   "#fef3e6",
+		TextBright: "#ffffff",
+		TextPure:   "#ffffff",
+		Border:     "#4a3f5c",
+		Accent:     "#f6c177",
+		DownloadStops: [5][3]uint8{
+			{0xf6, 0xc1, 0x77},
+			{0x9e, 0xd8, 0xf4},
+			{0xa3, 0xc6, 0xf0},
+			{0xc0, 0x8f, 0xda},
+			{0xfe, 0xf4, 0xec},
+		},
+		UploadStops: [5][3]uint8{
+			{0xc0, 0x8f, 0xda},
+			{0xa3, 0xc6, 0xf0},
+			{0x9e, 0xd8, 0xf4},
+			{0xf6, 0xc1, 0x77},
+			{0xfa, 0xf2, 0xe8},
+		},
+		DownloadBorderStart: [3]uint8{0xf6, 0xc1, 0x77},
+		DownloadBorderEnd:   [3]uint8{0x9e, 0xd8, 0xf4},
+		UploadBorderStart:   [3]uint8{0xc0, 0x8f, 0xda},
+		UploadBorderEnd:     [3]uint8{0xa3, 0xc6, 0xf0},
+		LogoStops: [4][3]uint8{
+			{0xf6, 0xc1, 0x77},
+			{0x9e, 0xd8, 0xf4},
+			{0xa3, 0xc6, 0xf0},
+			{0xf6, 0xc1, 0x77},
+		},
+		Down: "#f6c177",
+		Up:   "#9ed8f4",
+	},
+	{
+		Name:       "github",
+		TextDim:    "#57606a",
+		TextMuted:  "#e6edf3",
+		TextSoft:   "#8b949e",
+		TextBase:   "#f6f8fa",
+		TextBright: "#ffffff",
+		TextPure:   "#ffffff",
+		Border:     "#30363d",
+		Accent:     "#58a6ff",
+		DownloadStops: [5][3]uint8{
+			{0x58, 0xa6, 0xff},
+			{0x39, 0x9e, 0x63},
+			{0xdb, 0x7c, 0x9c},
+			{0xd4, 0xa6, 0x2a},
+			{0xf6, 0xf8, 0xfa},
+		},
+		UploadStops: [5][3]uint8{
+			{0x39, 0x9e, 0x63},
+			{0xdb, 0x7c, 0x9c},
+			{0x58, 0xa6, 0xff},
+			{0xd4, 0xa6, 0x2a},
+			{0xf5, 0xf8, 0xfb},
+		},
+		DownloadBorderStart: [3]uint8{0x58, 0xa6, 0xff},
+		DownloadBorderEnd:   [3]uint8{0x39, 0x9e, 0x63},
+		UploadBorderStart:   [3]uint8{0xdb, 0x7c, 0x9c},
+		UploadBorderEnd:     [3]uint8{0xd4, 0xa6, 0x2a},
+		LogoStops: [4][3]uint8{
+			{0x58, 0xa6, 0xff},
+			{0x39, 0x9e, 0x63},
+			{0xdb, 0x7c, 0x9c},
+			{0x58, 0xa6, 0xff},
+		},
+		Down: "#58a6ff",
+		Up:   "#39a35f",
+	},
 }
 
 var activeTheme = &themes[0]
@@ -583,11 +805,17 @@ func ListThemes() []ThemeInfo {
 		{Name: "catppuccin", Group: "Cool", Description: "soft pastel mauve, blue, and teal"},
 		{Name: "tokyo-night", Group: "Cool", Description: "night blues, cyan, and violet"},
 		{Name: "rose-pine", Group: "Cool", Description: "pine, foam, iris, and muted warmth"},
+		{Name: "one-dark", Group: "Cool", Description: "classic one dark aesthetic"},
 		{Name: "gruvbox", Group: "Earth", Description: "warm sand, rust, and moss"},
 		{Name: "forest", Group: "Earth", Description: "moss greens and ocean teals"},
 		{Name: "kanagawa", Group: "Earth", Description: "ink, mist, and watercolor tones"},
+		{Name: "everforest", Group: "Earth", Description: "warm forest greens and cream"},
 		{Name: "monochrome", Group: "Classic", Description: "neutral grays with clear contrast"},
 		{Name: "ansi", Group: "Classic", Description: "use your terminal's own 16-color palette"},
+		{Name: "solarized", Group: "Classic", Description: "muted blue cyan yellow orange"},
+		{Name: "monokai", Group: "Classic", Description: "vibrant pink green yellow cyan"},
+		{Name: "ayu", Group: "Classic", Description: "warm backgrounds and orange accents"},
+		{Name: "github", Group: "Classic", Description: "balanced blues greens neutrals"},
 	}
 	for _, ct := range customThemes {
 		builtin = append(builtin, ThemeInfo{Name: ct.Name, Group: "Custom", Description: "custom theme"})
@@ -617,9 +845,17 @@ func ThemeSwatches(name string) (downHex, upHex string) {
 	if t == nil {
 		return "", ""
 	}
-	// The accent tokens are exactly what DownStyle/UpStyle render, so the
-	// swatch always previews the color of the numbers it sits next to.
-	return t.Down, t.Up
+	downHex = t.Down
+	if downHex == "" {
+		c := t.DownloadStops[2]
+		downHex = fmt.Sprintf("#%02x%02x%02x", c[0], c[1], c[2])
+	}
+	upHex = t.Up
+	if upHex == "" {
+		c := t.UploadStops[2]
+		upHex = fmt.Sprintf("#%02x%02x%02x", c[0], c[1], c[2])
+	}
+	return downHex, upHex
 }
 
 func GetBorderColor() string {

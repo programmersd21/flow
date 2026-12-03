@@ -30,6 +30,8 @@ use `esc` or `q` to return. `ctrl+c` quits from every screen.
 
 | key | action |
 | :-: | ------ |
+| `h` | hide or show screen chrome |
+| `o` | open the settings menu |
 | `d` | cycle both, download, and upload display filters |
 | `t` | open theme picker; `j` / `k` preview, `enter` applies |
 | `c` | cycle unit scale |
@@ -38,12 +40,27 @@ use `esc` or `q` to return. `ctrl+c` quits from every screen.
 | `G` | toggle midpoint gridline |
 | `s` | export `.ansi` and `.txt` snapshots |
 
+## settings menu
+
+`o` opens a keyboard-driven menu. `j` / `k` move, `enter` or `space` toggles,
+`esc` closes. Changes are written to your config file immediately.
+
+| setting | default | effect |
+| ------- | :-----: | ------ |
+| big-digit shading | off | graded hero numbers; off keeps them flat and clean |
+| waveform shading | on | vertical gradient inside the graph |
+| live edge | on | soft shading where new samples enter |
+| burst ripple | on | traveling highlight on traffic spikes |
+| gridlines | off | faint scale rule in empty graph space |
+| reduced motion | off | disables launch, pulse and ripple |
+| bits / bytes | off | unit mode for every readout |
+
 ## overlays and links
 
 | key | action |
 | :-: | ------ |
 | `esc` / `q` | close a menu or cancel theme preview |
-| `j` / `k` | move in the theme picker or scroll help |
+| `j` / `k` | move in the theme picker or scroll help, processes and interface details |
 | `space` | scroll help down |
 | `home` / `end` | jump to the start or end of help |
 | `pgup` / `pgdown` | page through help |

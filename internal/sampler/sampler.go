@@ -14,11 +14,19 @@ type Sample struct {
 	// At is the tick the sample was computed for.
 	At time.Time
 	// Interval is the seconds of real time this sample's rates cover: the
-	// sliding-window duration, not the configured refresh. Consumers that
-	// accumulate totals must use it, otherwise daily totals drift whenever
-	// ticks lag (loaded machine, suspended laptop, coarse timer).
+	// sliding-window duration, not the configured refresh. It is display
+	// metadata only. Multiplying a rolling average by this duration counts
+	// the same overlapping traffic several times, so accounting uses the
+	// cumulative byte counters below instead.
 	Interval float64
-	Err      error
+	// DownTotal and UpTotal are cumulative bytes read since this sampler
+	// started, or since the sampled interface last changed. Consumers take
+	// the difference between successive samples for byte accounting: unlike
+	// per-sample deltas, this survives dropped display samples without losing
+	// traffic. A decrease means the sampler restarted or the link changed.
+	DownTotal uint64
+	UpTotal   uint64
+	Err       error
 }
 
 type entry struct {
@@ -45,12 +53,14 @@ type Sampler struct {
 	interval time.Duration
 	Out      chan Sample
 
-	ring  [windowSlots]entry
-	head  int
-	full  bool
-	rxSum uint64
-	txSum uint64
-	dtSum float64
+	ring    [windowSlots]entry
+	head    int
+	full    bool
+	rxSum   uint64
+	txSum   uint64
+	dtSum   float64
+	totalRx uint64
+	totalTx uint64
 }
 
 // New returns a sampler reading counters from col. Sampling cadence is set by
@@ -79,6 +89,8 @@ func (s *Sampler) resetWindow() {
 	s.rxSum = 0
 	s.txSum = 0
 	s.dtSum = 0
+	s.totalRx = 0
+	s.totalTx = 0
 }
 
 func (s *Sampler) Run(ctx context.Context) {
@@ -142,6 +154,13 @@ func (s *Sampler) Run(ctx context.Context) {
 				}
 			}
 
+			// Accounting uses non-overlapping counter deltas. The cumulative
+			// totals are monotonic between interface changes and are not tied
+			// to a successful send, so a dropped display sample cannot lose
+			// traffic.
+			s.totalRx += rxDelta
+			s.totalTx += txDelta
+
 			// Update the sliding window.
 			slot := &s.ring[s.head]
 			if s.full {
@@ -173,6 +192,8 @@ func (s *Sampler) Run(ctx context.Context) {
 				Interface: snap.Interface,
 				At:        t,
 				Interval:  windowDt,
+				DownTotal: s.totalRx,
+				UpTotal:   s.totalTx,
 			}
 
 			select {

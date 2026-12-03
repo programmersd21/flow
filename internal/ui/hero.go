@@ -48,7 +48,7 @@ func heroHalfRows(termH int) int {
 // row wider than the four above it, so the block stopped being tabular and a
 // fragment of the number read as detached debris — clearest on the upload side,
 // where the block is right-aligned.
-func renderHeroDigits(bps float64, bits bool, download bool) []string {
+func renderHeroDigits(bps float64, bits bool, download bool, shade bool) []string {
 	num, _ := splitHeroNumber(bps, bits)
 	rows := renderBigDigits(num)
 
@@ -56,14 +56,17 @@ func renderHeroDigits(bps float64, bits bool, download bool) []string {
 	for row, r := range rows {
 		// A restrained top-to-bottom shade gives the bitmap depth while
 		// retaining the same fixed-width cells and direction-specific hue.
-		out = append(out, heroDigitStyle(row, download).Render(r))
+		out = append(out, heroDigitStyle(row, download, shade).Render(r))
 	}
 	return out
 }
 
-func heroDigitStyle(row int, download bool) lipgloss.Style {
+func heroDigitStyle(row int, download bool, shade bool) lipgloss.Style {
 	row = max(0, min(digitSize-1, row))
-	intensity := 0.02 + 0.245*float64(digitSize-1-row)
+	intensity := 0.55
+	if shade {
+		intensity = 0.02 + 0.245*float64(digitSize-1-row)
+	}
 	if download {
 		return theme.DownloadColor(intensity)
 	}
@@ -342,6 +345,7 @@ type renderOpts struct {
 	rippleDown, rippleUp time.Time
 	noAnim               bool
 	glow                 bool
+	ripple               bool
 	scaleMode            int
 	grid                 bool
 	glyphs               render.GlyphSet
@@ -400,9 +404,9 @@ func renderMirroredWave(normDown, normUp []float64, width, halfH int, o renderOp
 					drawGridlines(c, false)
 				}
 				if o.glow {
-					brightenNowColumn(c, downLUT)
+					brightenNowColumn(c, downLUT, false)
 				}
-				if !o.noAnim && !o.rippleDown.IsZero() {
+				if o.ripple && !o.noAnim && !o.rippleDown.IsZero() {
 					applyRipple(c, o.now.Sub(o.rippleDown), downLUT, false)
 				}
 			}
@@ -432,9 +436,9 @@ func renderMirroredWave(normDown, normUp []float64, width, halfH int, o renderOp
 					drawGridlines(c, true)
 				}
 				if o.glow {
-					brightenNowColumn(c, upLUT)
+					brightenNowColumn(c, upLUT, true)
 				}
-				if !o.noAnim && !o.rippleUp.IsZero() {
+				if o.ripple && !o.noAnim && !o.rippleUp.IsZero() {
 					applyRipple(c, o.now.Sub(o.rippleUp), upLUT, true)
 				}
 			}
@@ -461,24 +465,37 @@ func drawIdleLine(c *render.Canvas, brightness float64, inverted bool) {
 	}
 }
 
-// brightenNowColumn tints the rightmost 2 columns toward the crest tone so the
-// eye sees live data entering.
-func brightenNowColumn(c *render.Canvas, lut *render.LUT) {
-	if lut == nil || lut.Empty() {
+// brightenNowColumn gives the newest columns a quiet lift. The old version
+// overwrote the last two columns with the brightest LUT step, which read as a
+// row of hot dots on both crests. Shading now tapers over several columns and
+// stops well short of the near-white end of the palette.
+func brightenNowColumn(c *render.Canvas, lut *render.LUT, inverted bool) {
+	if lut == nil || lut.Empty() || c.W <= 0 {
 		return
 	}
-	for cx := c.W - 2; cx < c.W; cx++ {
-		if cx < 0 {
-			continue
-		}
-		intensity := 0.88
-		if cx == c.W-1 {
-			intensity = 1.0
-		}
+	const trail = 4
+	start := c.W - trail
+	if start < 0 {
+		start = 0
+	}
+	denom := max(c.H-1, 1)
+	for cx := start; cx < c.W; cx++ {
+		fade := 1 - float64(c.W-1-cx)/float64(trail)
 		for cy := 0; cy < c.H; cy++ {
-			if c.Cell(cx, cy) != ' ' {
-				c.SetColor(cx, cy, lut.SampleColor(intensity))
+			if c.Cell(cx, cy) == ' ' {
+				continue
 			}
+			frac := float64(c.H-1-cy) / float64(denom)
+			if inverted {
+				frac = float64(cy) / float64(denom)
+			}
+			// Match the row band, then lift it slightly toward the newest
+			// sample. Never brighten the crest to the top of the LUT.
+			intensity := 0.2 + 0.68*frac + 0.10*fade
+			if intensity > 0.78 {
+				intensity = 0.78
+			}
+			c.SetColor(cx, cy, lut.SampleColor(intensity))
 		}
 	}
 }
@@ -545,16 +562,23 @@ func cellHasDot(c *render.Canvas, x, y int) bool {
 	return val&mask != 0
 }
 
-// applyRipple overlays a gaussian brightness bump traveling leftward for ~400ms.
+// applyRipple overlays a soft gaussian lift traveling leftward for ~400ms.
+// It starts a few columns behind the edge: painting the newest columns here is
+// what produced 3-4 over-bright dots on both crests in every view.
 func applyRipple(c *render.Canvas, elapsed time.Duration, lut *render.LUT, inverted bool) {
 	if elapsed < 0 || elapsed > 400*time.Millisecond || lut == nil || lut.Empty() {
 		return
 	}
 	progress := elapsed.Seconds() / 0.4
-	centerX := float64(c.W) - progress*float64(c.W)*0.5
-	const sigma = 3.0
-	peak := lut.SampleColor(1.0)
-	for cx := 0; cx < c.W; cx++ {
+	centerX := float64(c.W-4) - progress*float64(c.W)*0.45
+	const sigma = 2.2
+	end := c.W - 2 // leave the live edge to brightenNowColumn
+	if end < 0 {
+		return
+	}
+	const peakIntensity = 0.68
+	peak := lut.SampleColor(peakIntensity)
+	for cx := 0; cx < end; cx++ {
 		d := float64(cx) - centerX
 		if gain := math.Exp(-d * d / (2 * sigma * sigma)); gain > 0.6 {
 			for cy := 0; cy < c.H; cy++ {
@@ -586,10 +610,10 @@ func renderAxisRow(width int) string {
 }
 
 // renderTimeLabels renders the window hints under the waveform. The right edge
-// gets an accent caret so "now" reads as live rather than static.
+// gets a quiet accent caret so "now" reads as live rather than static.
 func renderTimeLabels(width int, windowSecs int) string {
-	left := theme.TextDim().Render(fmt.Sprintf("−%ds", windowSecs))
-	right := theme.TextDim().Render("now") + theme.DownloadColor(0.7).Render(" ▎")
+	left := theme.TextDim().Render("−" + humanWindow(windowSecs))
+	right := theme.TextDim().Render("now") + theme.DownloadColor(0.55).Render(" ▎")
 	lw := lipgloss.Width(left)
 	rw := lipgloss.Width(right)
 	gap := width - lw - rw
@@ -597,6 +621,16 @@ func renderTimeLabels(width int, windowSecs int) string {
 		gap = 1
 	}
 	return left + strings.Repeat(" ", gap) + right
+}
+
+// humanWindow renders a compact, readable window label. Sub-hour windows keep
+// the exact seconds form (matching the historical display); hour windows use
+// −1h / −24h instead of −3600s / −86400s.
+func humanWindow(secs int) string {
+	if secs >= 3600 && secs%3600 == 0 {
+		return fmt.Sprintf("%dh", secs/3600)
+	}
+	return fmt.Sprintf("%ds", secs)
 }
 
 // Latency bands, in one place so the header, the stats row, and the status
@@ -615,7 +649,7 @@ func latencyStyle(ms float64) lipgloss.Style {
 	case ms >= latencyWarnMs:
 		return theme.WarnStyle()
 	default:
-		return theme.GoodStyle()
+		return lipgloss.NewStyle().Foreground(lipgloss.Color(theme.GetAccentColor())).Bold(true)
 	}
 }
 
@@ -635,10 +669,8 @@ func renderHeroStats(m Model, width int) string {
 	}
 	line := theme.TextDim().Render("today") + sep + strings.Join(parts, sep)
 
-	if m.rates.pingLatency > 0 {
-		ms := m.rates.pingLatency.Seconds() * 1000
-		line += sep + theme.TextDim().Render("ping") + " " +
-			latencyStyle(ms).Render(fmt.Sprintf("%.0fms", ms))
+	if label := pingInlineLabel(m); label != "" {
+		line += sep + label
 	}
 
 	if len(m.procs) > 0 && width >= 72 {
@@ -691,9 +723,14 @@ func renderHeroHeader(m Model, width int) string {
 			theme.UploadColor(0.45).Render("paused"))
 	}
 
-	if m.rates.pingLatency > 0 {
+	switch {
+	case m.rates.pingFailed && m.pingTarget() != "":
+		parts = append(parts, theme.Dim().Render("timeout"))
+	case m.rates.pingLatency > 0:
 		ms := m.rates.pingLatency.Seconds() * 1000
 		parts = append(parts, latencyStyle(ms).Render(fmt.Sprintf("%.0fms", ms)))
+	case m.pingTarget() != "":
+		parts = append(parts, theme.Dim().Render("measuring"))
 	}
 
 	line := strings.Join(parts, sep)
@@ -761,6 +798,7 @@ func miniContentLines(m Model, contentW, termH int) []string {
 			now: now, filter: m.displayFilter,
 			rippleDown: m.rippleDownAt, rippleUp: m.rippleUpAt, noAnim: m.noAnim,
 			glow:      m.cfg.GlowEnabled(),
+			ripple:    m.cfg.RippleEnabled(),
 			scaleMode: m.scaleMode, grid: m.showGrid && m.cfg.GridlinesEnabled(),
 			glyphs: m.glyphSet, colorCap: m.colorCap, gradient: m.cfg.GradientEnabled(),
 		},
@@ -812,8 +850,8 @@ func heroContentLines(m Model, contentW, termW, termH int) []string {
 	upCap := theme.UploadColor(0.45).Render("session ") +
 		theme.UploadColor(0.7).Bold(true).Render(formatBytes(m.tracker.TodayUp))
 
-	downBlock := renderHeroDigits(m.rates.animDown*launchT, m.bitsMode, true)
-	upBlock := renderHeroDigits(m.rates.animUp*launchT, m.bitsMode, false)
+	downBlock := renderHeroDigits(m.rates.animDown*launchT, m.bitsMode, true, m.cfg.DigitShadingEnabled())
+	upBlock := renderHeroDigits(m.rates.animUp*launchT, m.bitsMode, false, m.cfg.DigitShadingEnabled())
 	// The unit + arrow live on the caption row, so every digit row keeps the
 	// same width and the two blocks stay aligned.
 	downBlock = append(downBlock, renderHeroCaption(m.rates.animDown*launchT, m.bitsMode, true, downCap))
@@ -863,6 +901,7 @@ func heroContentLines(m Model, contentW, termW, termH int) []string {
 			now: now, filter: m.displayFilter,
 			rippleDown: m.rippleDownAt, rippleUp: m.rippleUpAt, noAnim: m.noAnim,
 			glow:      m.cfg.GlowEnabled(),
+			ripple:    m.cfg.RippleEnabled(),
 			scaleMode: m.scaleMode, grid: m.showGrid && m.cfg.GridlinesEnabled(),
 			glyphs: m.glyphSet, colorCap: m.colorCap, gradient: m.cfg.GradientEnabled(),
 		},

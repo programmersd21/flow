@@ -11,7 +11,7 @@ internal/
   history/           ring buffers, today totals, persistence
   ping/              latency measurement with timeouts
   processes/         per-process socket enumeration
-  theme/             semantic tokens, 12 built-ins, custom TOML themes
+  theme/             semantic tokens, 18 built-ins, custom TOML themes
   render/            braille canvas, area fill, gradients, glyph fallbacks
   sparkline/         velocity glyphs and compact braille graphs
   format/            --format templates

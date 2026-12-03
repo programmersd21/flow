@@ -92,8 +92,10 @@ func ColorRows(c *Canvas, lut *LUT, inverted bool) {
 		} else {
 			frac = float64(cy) / float64(denom) // axis at top
 		}
-		// Keep the axis-adjacent band readable, not invisible.
-		col := lut.SampleColor(0.2 + 0.8*frac)
+		// Keep the axis-adjacent band readable, not invisible. The outer
+		// crest is capped below the top of the LUT: a near-white rim on both
+		// halves competes with the data and blooms on bright terminals.
+		col := lut.SampleColor(0.2 + 0.68*frac)
 		for cx := 0; cx < c.W; cx++ {
 			if c.Cell(cx, cy) != ' ' {
 				c.SetColor(cx, cy, col)

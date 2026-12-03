@@ -27,6 +27,9 @@ type KeyMap struct {
 	Scale         key.Binding
 	Grid          key.Binding
 	Chrome        key.Binding
+	Settings      key.Binding
+	ScrollUp      key.Binding
+	ScrollDown    key.Binding
 }
 
 func DefaultKeyMap() KeyMap {
@@ -126,6 +129,18 @@ func DefaultKeyMap() KeyMap {
 		Chrome: key.NewBinding(
 			key.WithKeys("h"),
 			key.WithHelp("h", "toggle header/footer"),
+		),
+		Settings: key.NewBinding(
+			key.WithKeys("o"),
+			key.WithHelp("o", "settings menu"),
+		),
+		ScrollUp: key.NewBinding(
+			key.WithKeys("up", "k"),
+			key.WithHelp("k", "scroll up"),
+		),
+		ScrollDown: key.NewBinding(
+			key.WithKeys("down", "j"),
+			key.WithHelp("j", "scroll down"),
 		),
 	}
 }

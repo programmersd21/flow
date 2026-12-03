@@ -26,11 +26,23 @@ import (
 
 type tickMsg struct{}
 
-type sampleMsg sampler.Sample
+// sampleMsg carries a generation so a sample still in flight from a sampler
+// that has since been replaced cannot update the new sampler's state.
+type sampleMsg struct {
+	sampler.Sample
+	gen uint64
+}
+
+// sampleRestartMsg unblocks a wait on a sampler that has been replaced. The
+// handler re-arms exactly one wait for the current generation.
+type sampleRestartMsg struct{ gen uint64 }
 
 type processesMsg []processes.Info
 
-type pingMsg time.Duration
+type pingMsg struct {
+	latency time.Duration
+	ok      bool
+}
 
 type ifaceDetailMsg struct {
 	detail *collector.InterfaceDetail
@@ -102,6 +114,7 @@ type rateState struct {
 	// lastSample is when the newest sample arrived, for scroll and staleness.
 	lastSample  time.Time
 	pingLatency time.Duration
+	pingFailed  bool
 }
 
 // overlayState is whatever is drawn on top of the dashboard. It answers exactly
@@ -115,6 +128,10 @@ type overlayState struct {
 	themeBefore string
 	iface       bool
 	ifaceDetail *collector.InterfaceDetail
+	settings    bool
+	settingsIdx int
+	procScroll  int
+	ifaceScroll int
 	toast       string
 	toastAt     time.Time
 }
@@ -126,6 +143,30 @@ type ifaceState struct {
 	name string
 }
 
+func newIfaceState(all []string, name string) ifaceState {
+	idx := 0
+	for i, iface := range all {
+		if iface == name {
+			idx = i
+			break
+		}
+	}
+	return ifaceState{all: all, idx: idx, name: name}
+}
+
+// setCurrent records the interface the sampler actually measured. "auto"
+// resolves to a concrete name on the first sample; keep the cycle index in
+// step with it so pressing i never skips the current interface.
+func (s *ifaceState) setCurrent(name string) {
+	s.name = name
+	for i, iface := range s.all {
+		if iface == name {
+			s.idx = i
+			return
+		}
+	}
+}
+
 // Model is the dashboard state and the single owner of UI state. It receives
 // samples and key presses from Bubble Tea and renders a view; it owns no
 // sampling of its own — the sampler goroutine owns cadence and the collector
@@ -135,8 +176,16 @@ type Model struct {
 	cfg  config.Config
 
 	// sampling: the sampler goroutine produces into smp.Out.
-	smp        *sampler.Sampler
-	samplerCtx context.CancelFunc
+	smp         *sampler.Sampler
+	samplerCtx  context.CancelFunc
+	samplerDone chan struct{}
+	samplerGen  uint64
+
+	// last totals are the cumulative counters from the last sample applied
+	// to the tracker. They are deliberately not advanced while paused, so
+	// traffic measured during a pause is accounted for on resume.
+	lastDownTotal uint64
+	lastUpTotal   uint64
 
 	rates rateState
 	over  overlayState
@@ -228,16 +277,18 @@ func New(
 		cfg:             cfg,
 		smp:             smp,
 		samplerCtx:      cancelFn,
-		iface:           ifaceState{all: ifaces, name: initialIface},
+		samplerDone:     make(chan struct{}),
+		iface:           newIfaceState(ifaces, initialIface),
 		downHist:        history.New(histCap),
 		upHist:          history.New(histCap),
-		tracker:         loadTracker(),
+		tracker:         loadTracker(cfg.HistoryEnabled()),
 		unitMode:        unitMode,
 		viewMode:        forced,
 		bitsMode:        cfg.Bits,
 		refreshInterval: cfg.RefreshDuration(),
 		rates:           rateState{lastSample: now, samplePulse: 1.0},
 		windowSecs:      cfg.WindowSeconds(),
+		scaleMode:       cfg.ScaleMode(),
 		showGrid:        cfg.GridlinesEnabled(),
 		noAnim:          noAnim,
 		launchStart:     now,
@@ -246,9 +297,11 @@ func New(
 }
 
 func (m Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{waitForSample(m.smp.Out), tick(), refreshProcesses()}
+	cmds := []tea.Cmd{waitForSample(m.smp.Out, m.samplerDone, m.samplerGen), tick(), refreshProcesses()}
 	if m.pingTarget() != "" {
-		cmds = append(cmds, m.quickPing(), m.pingTick())
+		// quickPing's result re-arms pingTick. Scheduling both here would start
+		// two recurring chains and double the probe rate.
+		cmds = append(cmds, m.quickPing())
 	}
 	return tea.Batch(cmds...)
 }
@@ -261,9 +314,9 @@ func (m Model) quickPing() tea.Cmd {
 	return func() tea.Msg {
 		latency, err := ping.Measure(target, 2*time.Second)
 		if err != nil {
-			return pingMsg(0)
+			return pingMsg{ok: false}
 		}
-		return pingMsg(latency)
+		return pingMsg{latency: latency, ok: true}
 	}
 }
 
@@ -320,28 +373,53 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.procs = msg
 		return m, nil
 
+	case sampleRestartMsg:
+		if msg.gen == m.samplerGen {
+			return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
+		}
+		return m, nil
+
 	case pingMsg:
-		m.rates.pingLatency = time.Duration(msg)
+		m.rates.pingLatency = msg.latency
+		m.rates.pingFailed = !msg.ok
 		return m, m.pingTick()
 
 	case sampleMsg:
+		if msg.gen != m.samplerGen {
+			// A wait on a replaced sampler's channel finished after a refresh
+			// or interface change. Drop it so old state cannot leak into the
+			// new sampler, then re-arm the current generation.
+			return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
+		}
 		if msg.Err != nil {
 			m.err = msg.Err
 			m.over.toast = "interface read failed; retrying"
 			m.over.toastAt = time.Now()
-			return m, waitForSample(m.smp.Out)
+			return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
 		}
 		m.err = nil
+
+		// Pausing freezes the display, not the accounting: cumulative totals
+		// let the first sample after a pause cover every byte sampled while
+		// paused, including samples dropped while the UI was busy.
+		downBytes := cumulativeDelta(msg.DownTotal, m.lastDownTotal)
+		upBytes := cumulativeDelta(msg.UpTotal, m.lastUpTotal)
+		m.lastDownTotal = msg.DownTotal
+		m.lastUpTotal = msg.UpTotal
+		// Compare against the peaks before recording, so a new peak can
+		// pulse. No "> 0" guard: after `r` resets the peaks to zero, the
+		// first sample is a genuine new peak and must register as one.
+		newDownPeak := msg.DownBps > m.tracker.PeakDown
+		newUpPeak := msg.UpBps > m.tracker.PeakUp
+		m.tracker.RecordBytes(msg.DownBps, msg.UpBps, downBytes, upBytes)
+
 		if !m.paused {
 			m.rates.samplePulse = 1.0
 			m.rates.lastSample = time.Now()
-			// Compare against the peaks before recording, so a new peak can
-			// pulse. No "> 0" guard: after `r` resets the peaks to zero, the
-			// first sample is a genuine new peak and must register as one.
-			if msg.DownBps > m.tracker.PeakDown {
+			if newDownPeak {
 				m.rates.downPulse = 1.0
 			}
-			if msg.UpBps > m.tracker.PeakUp {
+			if newUpPeak {
 				m.rates.upPulse = 1.0
 			}
 
@@ -360,20 +438,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 			m.rates.dispDown = msg.DownBps
 			m.rates.dispUp = msg.UpBps
-			// The sampler reports the seconds its rates actually cover; use
-			// that, not the configured refresh, so daily totals stay right when
-			// ticks are late.
-			interval := msg.Interval
-			if interval <= 0 {
-				interval = m.refreshInterval.Seconds()
-			}
-			m.tracker.Record(msg.DownBps, msg.UpBps, interval)
 			m.downHist.Push(msg.DownBps)
 			m.upHist.Push(msg.UpBps)
 			m.updateRollingMax(msg.DownBps, msg.UpBps)
-			m.iface.name = msg.Interface
+			m.iface.setCurrent(msg.Interface)
 		}
-		return m, waitForSample(m.smp.Out)
+		return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
 	}
 
 	return m, nil
@@ -385,13 +455,28 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.samplerCtx != nil {
 			m.samplerCtx()
 		}
-		if m.tracker != nil {
+		if m.tracker != nil && m.cfg.HistoryEnabled() {
 			_ = m.tracker.Save()
 		}
 		return m, tea.Quit
 	}
 	if key.Matches(msg, m.keys.Chrome) {
 		m.hideChrome = !m.hideChrome
+		return m, nil
+	}
+
+	if m.over.settings {
+		items := settingsItems()
+		switch {
+		case msg.String() == "esc", msg.String() == "q", key.Matches(msg, m.keys.Settings):
+			m.over.settings = false
+		case key.Matches(msg, m.keys.ScrollUp):
+			m.over.settingsIdx = (m.over.settingsIdx - 1 + len(items)) % len(items)
+		case key.Matches(msg, m.keys.ScrollDown):
+			m.over.settingsIdx = (m.over.settingsIdx + 1) % len(items)
+		case msg.String() == "enter", msg.String() == " ":
+			m.toggleSetting(m.over.settingsIdx)
+		}
 		return m, nil
 	}
 
@@ -471,10 +556,24 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// user returns to the dashboard; other shortcuts must not mutate state
 	// behind an overlay.
 	if m.over.processes || m.over.iface {
-		switch msg.String() {
-		case "esc", "q":
+		switch {
+		case msg.String() == "esc", msg.String() == "q":
 			m.over.processes = false
 			m.over.iface = false
+			return m, nil
+		case key.Matches(msg, m.keys.ScrollUp):
+			if m.over.processes {
+				m.over.procScroll = max(0, m.over.procScroll-1)
+			} else {
+				m.over.ifaceScroll = max(0, m.over.ifaceScroll-1)
+			}
+			return m, nil
+		case key.Matches(msg, m.keys.ScrollDown):
+			if m.over.processes {
+				m.over.procScroll++
+			} else {
+				m.over.ifaceScroll++
+			}
 			return m, nil
 		default:
 			return m, nil
@@ -493,7 +592,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.samplerCtx != nil {
 			m.samplerCtx()
 		}
-		if m.tracker != nil {
+		if m.tracker != nil && m.cfg.HistoryEnabled() {
 			_ = m.tracker.Save()
 		}
 		return m, tea.Quit
@@ -520,9 +619,16 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case msg.String() == "3":
 		m.viewMode = ViewMini
 
+	case key.Matches(msg, m.keys.Settings):
+		m.over.settings = !m.over.settings
+		m.over.help = false
+		m.over.processes = false
+		m.over.iface = false
+
 	case key.Matches(msg, m.keys.Processes):
 		if !m.over.processes {
 			m.over.processes = true
+			m.over.procScroll = 0
 			m.over.help = false
 			return m, refreshProcesses()
 		}
@@ -558,6 +664,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case key.Matches(msg, m.keys.InterfaceInfo):
 		m.over.iface = true
+		m.over.ifaceScroll = 0
 		return m, refreshIfaceDetails(m.iface.name)
 
 	case key.Matches(msg, m.keys.Interface):
@@ -574,13 +681,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.rates.rollingMaxUp = 0
 		m.downHist = history.New(m.downHist.Cap())
 		m.upHist = history.New(m.upHist.Cap())
-		m.samplerCtx()
-		ctx, cancel := context.WithCancel(context.Background())
-		m.samplerCtx = cancel
-		col := collector.New(newIface)
-		m.smp = sampler.New(col, m.refreshInterval)
-		go m.smp.Run(ctx)
-		return m, waitForSample(m.smp.Out)
+		m.restartSampler(newIface)
+		return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
 
 	case key.Matches(msg, m.keys.Bits):
 		m.bitsMode = !m.bitsMode
@@ -613,11 +715,11 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case key.Matches(msg, m.keys.Faster), msg.String() == "+", msg.String() == "=", msg.String() == "kp+":
 		m.adjustRefreshInterval(true)
-		return m, waitForSample(m.smp.Out)
+		return m, nil
 
 	case key.Matches(msg, m.keys.Slower), msg.String() == "-", msg.String() == "_", msg.String() == "kp-":
 		m.adjustRefreshInterval(false)
-		return m, waitForSample(m.smp.Out)
+		return m, nil
 
 	case key.Matches(msg, m.keys.Themes):
 		m.over.themes = true
@@ -704,17 +806,33 @@ func (m *Model) adjustRefreshInterval(faster bool) {
 	newInterval := intervals[idx]
 	if newInterval != m.refreshInterval {
 		m.refreshInterval = newInterval
-		m.samplerCtx()
-		ctx, cancel := context.WithCancel(context.Background())
-		m.samplerCtx = cancel
-		col := collector.New(m.iface.name)
-		m.smp = sampler.New(col, m.refreshInterval)
-		go m.smp.Run(ctx)
+		m.restartSampler(m.iface.name)
 	}
+}
+
+// restartSampler replaces the sampling goroutine. Every restart increments
+// the generation so an in-flight wait on the old channel is ignored instead
+// of writing stale samples into the new sampler's state.
+func (m *Model) restartSampler(iface string) {
+	if m.samplerCtx != nil {
+		m.samplerCtx()
+	}
+	if m.samplerDone != nil {
+		close(m.samplerDone)
+	}
+	m.samplerDone = make(chan struct{})
+	m.samplerGen++
+	ctx, cancel := context.WithCancel(context.Background())
+	m.samplerCtx = cancel
+	m.smp = sampler.New(collector.New(iface), m.refreshInterval)
+	go m.smp.Run(ctx)
 }
 
 func (m Model) View() string {
 	// Overlays take precedence
+	if m.over.settings {
+		return renderSettings(m)
+	}
 	if m.over.themes {
 		return renderThemes(m)
 	}
@@ -858,8 +976,24 @@ func FormatBpsFixedWidth(bps float64, unit UnitMode, bits bool) string {
 	return fmt.Sprintf("%10s", valStr)
 }
 
-func waitForSample(ch <-chan sampler.Sample) tea.Cmd {
-	return func() tea.Msg { return sampleMsg(<-ch) }
+// cumulativeDelta handles a sampler reset (interface change or restart): the
+// counters start again from zero, so the current total is the delta.
+func cumulativeDelta(current, previous uint64) uint64 {
+	if current < previous {
+		return current
+	}
+	return current - previous
+}
+
+func waitForSample(ch <-chan sampler.Sample, done <-chan struct{}, gen uint64) tea.Cmd {
+	return func() tea.Msg {
+		select {
+		case s := <-ch:
+			return sampleMsg{Sample: s, gen: gen}
+		case <-done:
+			return sampleRestartMsg{gen: gen}
+		}
+	}
 }
 
 func tick() tea.Cmd {
@@ -876,9 +1010,9 @@ func (m Model) pingTick() tea.Cmd {
 	return tea.Tick(5*time.Second, func(time.Time) tea.Msg {
 		latency, err := ping.Measure(target, 2*time.Second)
 		if err != nil {
-			return pingMsg(0)
+			return pingMsg{ok: false}
 		}
-		return pingMsg(latency)
+		return pingMsg{latency: latency, ok: true}
 	})
 }
 
@@ -946,8 +1080,10 @@ func refreshIfaceDetails(ifaceName string) tea.Cmd {
 	}
 }
 
-func loadTracker() *history.Tracker {
+func loadTracker(enabled bool) *history.Tracker {
 	t := history.NewTracker()
-	_ = t.Load()
+	if enabled {
+		_ = t.Load()
+	}
 	return t
 }

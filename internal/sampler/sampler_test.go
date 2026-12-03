@@ -404,3 +404,22 @@ func TestNewClampsNonPositiveInterval(t *testing.T) {
 		}
 	}
 }
+
+func TestSamplerExposesCumulativeAccountingTotals(t *testing.T) {
+	// The displayed rate is a four-slot rolling average. Accounting must be
+	// carried separately as cumulative bytes, otherwise the overlapping
+	// windows multiply the same traffic by the window length.
+	const step = 1_000
+	got := collect(t, &counterReader{totals: linearTotals(step, 40)}, 10*time.Millisecond, 6)
+	if len(got) != 6 {
+		t.Fatalf("got %d samples, want 6", len(got))
+	}
+	last := got[len(got)-1]
+	want := uint64(len(got)) * step
+	if last.DownTotal != want || last.UpTotal != want {
+		t.Fatalf("cumulative totals = %d/%d, want %d", last.DownTotal, last.UpTotal, want)
+	}
+	if last.DownTotal > 0 && float64(last.DownTotal) == last.DownBps*last.Interval {
+		t.Fatal("accounting must not equal displayed rate times the sliding window")
+	}
+}

@@ -138,17 +138,17 @@ func main() {
 	}
 
 	if *flagFormat != "" {
-		runFormat(smp, *flagFormat, *flagJSONStream, *flagWidth, refresh)
+		runFormat(smp, *flagFormat, *flagJSONStream, *flagWidth, cfg.Bits)
 		return
 	}
 
 	if *flagJSONStream {
-		runJSONStream(smp, refresh, cfg.Bits)
+		runJSONStream(smp, cfg.Bits)
 		return
 	}
 
 	if *flagJSON || *flagOnce {
-		runOnce(smp, *flagJSON, cfg.Bits, refresh)
+		runOnce(smp, *flagJSON, cfg.Bits)
 		return
 	}
 
@@ -180,7 +180,11 @@ func main() {
 	default:
 		forced = ui.ViewHero
 	}
-	switch *flagView {
+	view := *flagView
+	if view == "" {
+		view = cfg.UI.View
+	}
+	switch view {
 	case "hero":
 		forced = ui.ViewHero
 	case "compact":
@@ -227,15 +231,14 @@ func runTiny(smp *sampler.Sampler, bits bool) {
 
 	go smp.Run(ctx)
 
-	s1 := <-smp.Out
-	if s1.Err != nil {
-		fmt.Fprintf(os.Stderr, "flow: %v\n", s1.Err)
-		os.Exit(1)
+	// The first sample establishes the counter baseline; the second carries a
+	// real delta. Both must tolerate transient read errors.
+	if _, err := awaitSample(smp, startupTimeout); err != nil {
+		fatalSample(err)
 	}
-	s := <-smp.Out
-	if s.Err != nil {
-		fmt.Fprintf(os.Stderr, "flow: %v\n", s.Err)
-		os.Exit(1)
+	s, err := awaitSample(smp, startupTimeout)
+	if err != nil {
+		fatalSample(err)
 	}
 	cancel()
 
@@ -245,28 +248,28 @@ func runTiny(smp *sampler.Sampler, bits bool) {
 	fmt.Printf("↓ %s · ↑ %s\n", down, up)
 }
 
-func runOnce(smp *sampler.Sampler, asJSON bool, bits bool, refresh time.Duration) {
+func runOnce(smp *sampler.Sampler, asJSON bool, bits bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	go smp.Run(ctx)
 
-	s1 := <-smp.Out
-	if s1.Err != nil {
-		fmt.Fprintf(os.Stderr, "flow: %v\n", s1.Err)
-		os.Exit(1)
+	s1, err := awaitSample(smp, startupTimeout)
+	if err != nil {
+		fatalSample(err)
 	}
-	s := <-smp.Out
-	if s.Err != nil {
-		fmt.Fprintf(os.Stderr, "flow: %v\n", s.Err)
-		os.Exit(1)
+	s, err := awaitSample(smp, startupTimeout)
+	if err != nil {
+		fatalSample(err)
 	}
 	cancel()
 
 	// Peaks are tracked over the samples this process actually observed.
 	tr := history.NewTracker()
-	tr.Record(s1.DownBps, s1.UpBps, sampleInterval(s1, refresh))
-	tr.Record(s.DownBps, s.UpBps, sampleInterval(s, refresh))
+	tr.RecordBytes(s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
+	tr.RecordBytes(s.DownBps, s.UpBps,
+		cumulativeDelta(s.DownTotal, s1.DownTotal),
+		cumulativeDelta(s.UpTotal, s1.UpTotal))
 
 	if asJSON {
 		down := ui.FormatBpsExt(s.DownBps, ui.UnitAuto, bits)
@@ -285,7 +288,9 @@ func runOnce(smp *sampler.Sampler, asJSON bool, bits bool, refresh time.Duration
 		}
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		_ = enc.Encode(out)
+		if err := enc.Encode(out); err != nil {
+			fatalSample(fmt.Errorf("write JSON: %w", err))
+		}
 		return
 	}
 
@@ -295,28 +300,29 @@ func runOnce(smp *sampler.Sampler, asJSON bool, bits bool, refresh time.Duration
 	)
 }
 
-func runJSONStream(smp *sampler.Sampler, refresh time.Duration, bits bool) {
+func runJSONStream(smp *sampler.Sampler, bits bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	go smp.Run(ctx)
 
 	enc := json.NewEncoder(os.Stdout)
-	s1 := <-smp.Out
-	if s1.Err != nil {
-		fmt.Fprintf(os.Stderr, "flow: %v\n", s1.Err)
-		os.Exit(1)
+	s1, err := awaitSample(smp, startupTimeout)
+	if err != nil {
+		fatalSample(err)
 	}
 	// Peaks are the highest rates observed since the stream started.
 	tr := history.NewTracker()
-	tr.Record(s1.DownBps, s1.UpBps, sampleInterval(s1, refresh))
+	tr.RecordBytes(s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
 	for s := range smp.Out {
 		if s.Err != nil {
-			fmt.Fprintf(os.Stderr, "flow: %v\n", s.Err)
-			os.Exit(1)
+			fmt.Fprintf(os.Stderr, "flow: transient read error: %v\n", s.Err)
+			continue
 		}
-		tr.Record(s.DownBps, s.UpBps, sampleInterval(s, refresh))
-		_ = enc.Encode(map[string]interface{}{
+		tr.RecordBytes(s.DownBps, s.UpBps,
+			cumulativeDelta(s.DownTotal, s1.DownTotal),
+			cumulativeDelta(s.UpTotal, s1.UpTotal))
+		if err := enc.Encode(map[string]interface{}{
 			"status":         "ok",
 			"timestamp":      s.At.UTC().Format(time.RFC3339Nano),
 			"interface":      s.Interface,
@@ -327,7 +333,10 @@ func runJSONStream(smp *sampler.Sampler, refresh time.Duration, bits bool) {
 			"peak_down_bps":  tr.PeakDown,
 			"peak_up_bps":    tr.PeakUp,
 			"unit_display":   autoUnitExt(s.DownBps, bits),
-		})
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "flow: stopping JSON stream: %v\n", err)
+			return
+		}
 	}
 }
 
@@ -340,15 +349,43 @@ func isTTY(f *os.File) bool {
 	return fi.Mode()&os.ModeCharDevice != 0
 }
 
-// sampleInterval returns the real seconds a sample covers, so accumulated
-// totals match the sampling that actually happened rather than the configured
-// refresh (ticks lag when the machine is loaded or suspended). A sample that
-// carries no interval falls back to the configured refresh.
-func sampleInterval(s sampler.Sample, refresh time.Duration) float64 {
-	if s.Interval > 0 {
-		return s.Interval
+// startupTimeout bounds how long one-shot modes wait for a readable sample.
+// The sampler retries transient read errors; a permanent fault must produce a
+// useful diagnostic instead of hanging or exiting on the first error sample.
+const startupTimeout = 3 * time.Second
+
+// awaitSample waits for the first non-error sample within timeout.
+func awaitSample(smp *sampler.Sampler, timeout time.Duration) (sampler.Sample, error) {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	var lastErr error
+	for {
+		select {
+		case s := <-smp.Out:
+			if s.Err == nil {
+				return s, nil
+			}
+			lastErr = s.Err
+		case <-timer.C:
+			if lastErr != nil {
+				return sampler.Sample{}, fmt.Errorf("no readable network sample after %s: %w", timeout, lastErr)
+			}
+			return sampler.Sample{}, fmt.Errorf("no network sample after %s", timeout)
+		}
 	}
-	return refresh.Seconds()
+}
+
+func fatalSample(err error) {
+	fmt.Fprintf(os.Stderr, "flow: %v\n", err)
+	os.Exit(1)
+}
+
+// cumulativeDelta handles a sampler restart: its counters begin again at zero.
+func cumulativeDelta(current, previous uint64) uint64 {
+	if current < previous {
+		return current
+	}
+	return current - previous
 }
 
 // todayTotals loads persisted today totals. Missing file means zeros, never an error.
@@ -358,16 +395,9 @@ func todayTotals() (float64, float64) {
 	return tr.TodayDown, tr.TodayUp
 }
 
-// padOrTruncate makes output exactly width visible chars for status bars.
+// padOrTruncate makes output exactly width terminal cells for status bars.
 func padOrTruncate(s string, width int) string {
-	runes := []rune(s)
-	if len(runes) > width {
-		return string(runes[:width])
-	}
-	for len(runes) < width {
-		runes = append(runes, ' ')
-	}
-	return string(runes)
+	return format.PadToWidth(s, width)
 }
 
 func autoUnitExt(bps float64, bits bool) string {
@@ -396,7 +426,7 @@ func autoUnitExt(bps float64, bits bool) string {
 	}
 }
 
-func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, refresh time.Duration) {
+func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, bits bool) {
 	// Compile before sampling: a bad template is a usage error and should fail
 	// immediately, not after the first sample.
 	tmpl, err := format.Compile(tmplStr)
@@ -410,13 +440,12 @@ func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, ref
 
 	go smp.Run(ctx)
 
-	s1 := <-smp.Out
-	if s1.Err != nil {
-		fmt.Fprintf(os.Stderr, "flow: %v\n", s1.Err)
-		os.Exit(1)
+	s1, err := awaitSample(smp, startupTimeout)
+	if err != nil {
+		fatalSample(err)
 	}
 	tr := history.NewTracker()
-	tr.Record(s1.DownBps, s1.UpBps, sampleInterval(s1, refresh))
+	tr.RecordBytes(s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
 
 	// Today totals are read once: they only change when this process writes
 	// them, which format mode never does.
@@ -428,10 +457,12 @@ func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, ref
 
 	for s := range smp.Out {
 		if s.Err != nil {
-			fmt.Fprintf(os.Stderr, "flow: %v\n", s.Err)
-			os.Exit(1)
+			fmt.Fprintf(os.Stderr, "flow: transient read error: %v\n", s.Err)
+			continue
 		}
-		tr.Record(s.DownBps, s.UpBps, sampleInterval(s, refresh))
+		tr.RecordBytes(s.DownBps, s.UpBps,
+			cumulativeDelta(s.DownTotal, s1.DownTotal),
+			cumulativeDelta(s.UpTotal, s1.UpTotal))
 		recentDown = append(recentDown, s.DownBps)
 		if len(recentDown) > 60 {
 			recentDown = recentDown[len(recentDown)-60:]
@@ -440,8 +471,8 @@ func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, ref
 			Iface:       s.Interface,
 			DownBps:     s.DownBps,
 			UpBps:       s.UpBps,
-			Down:        ui.FormatBpsExt(s.DownBps, ui.UnitAuto, false),
-			Up:          ui.FormatBpsExt(s.UpBps, ui.UnitAuto, false),
+			Down:        ui.FormatBpsExt(s.DownBps, ui.UnitAuto, bits),
+			Up:          ui.FormatBpsExt(s.UpBps, ui.UnitAuto, bits),
 			PeakDownBps: tr.PeakDown,
 			PeakUpBps:   tr.PeakUp,
 			TodayDown:   format.Bytes(todayDown),
