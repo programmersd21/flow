@@ -47,13 +47,13 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            cgo-cflags: -Wno-gnu-folding-constant
+            cgo_cflags: -Wno-gnu-folding-constant
           - os: windows-latest
-            cgo-cflags: ""
+            cgo_cflags: ""
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
-      CGO_CFLAGS: ${{ matrix.cgo-cflags }}
+      CGO_CFLAGS: ${{ matrix.cgo_cflags }}
     steps:
       - uses: actions/checkout@v7
 
