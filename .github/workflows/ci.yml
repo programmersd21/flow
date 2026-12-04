@@ -1,14 +1,14 @@
 name: CI
 
-permissions:
-  contents: read
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -45,11 +45,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        include:
+          - os: macos-latest
+            cgo-cflags: -Wno-gnu-folding-constant
+          - os: windows-latest
+            cgo-cflags: ""
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
-      CGO_CFLAGS: ${{ runner.os == 'macOS' && '-Wno-gnu-folding-constant' || '' }}
+      CGO_CFLAGS: ${{ matrix.cgo-cflags }}
     steps:
       - uses: actions/checkout@v7
 
