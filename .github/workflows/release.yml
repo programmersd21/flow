@@ -40,13 +40,13 @@ jobs:
         run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
-          semver_re='^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$'
+          semver_re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
           if [[ ! "$version" =~ $semver_re ]]; then
-            printf 'error: VERSION is not valid semver: %s\\n' "$version" >&2
+            printf 'error: VERSION is not valid semver: %s\n' "$version" >&2
             exit 1
           fi
-          printf 'version=%s\\n' "$version" >> "$GITHUB_OUTPUT"
-          printf 'tag=v%s\\n' "$version" >> "$GITHUB_OUTPUT"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          printf 'tag=v%s\n' "$version" >> "$GITHUB_OUTPUT"
 
       - name: Verify module files
         run: go mod tidy -diff
@@ -75,16 +75,16 @@ jobs:
             git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
             target="$(git rev-parse "${TAG}^{commit}")"
             if [[ "$target" != "$sha" ]]; then
-              printf 'error: %s already points to %s, not %s; refusing to retarget it\\n' "$TAG" "$target" "$sha" >&2
+              printf 'error: %s already points to %s, not %s; refusing to retarget it\n' "$TAG" "$target" "$sha" >&2
               exit 1
             fi
-            printf 'tag %s already points to %s; reusing it\\n' "$TAG" "$sha"
+            printf 'tag %s already points to %s; reusing it\n' "$TAG" "$sha"
           else
             git config user.name 'github-actions[bot]'
             git config user.email 'github-actions[bot]@users.noreply.github.com'
             git tag "$TAG" -m "Release $TAG"
             git push origin "$TAG"
-            printf 'created tag %s at %s\\n' "$TAG" "$sha"
+            printf 'created tag %s at %s\n' "$TAG" "$sha"
           fi
 
       - name: Run GoReleaser
