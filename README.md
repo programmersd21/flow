@@ -42,6 +42,14 @@ flow is a lightweight, cross-platform network monitor for the terminal. watch
 live download and upload traffic, recent history, latency, and interface
 activity in one focused view.
 
+## showcase
+
+| theme | preview |
+|:--:|:--|
+| catppuccin | ![flow with the catppuccin theme](assets/catppuccin.jpg) |
+| everforest | ![flow with the everforest theme](assets/everforest.jpg) |
+| nord | ![flow with the nord theme](assets/nord.jpg) |
+
 ## install
 
 **go**
