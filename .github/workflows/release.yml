@@ -2,14 +2,13 @@ name: Release
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - VERSION
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -17,44 +16,45 @@ concurrency:
 
 jobs:
   release:
-    name: Release
+    name: Validate and publish release
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
+          cache-dependency-path: go.sum
 
-      - name: Read VERSION
+      - name: Validate version
         id: version
+        shell: bash
         run: |
-          VERSION=$(tr -d '[:space:]' < VERSION)
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
-
-      - name: Validate semver
-        run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9._-]+)?(\+[a-zA-Z0-9._-]+)?$'; then
-            echo "ERROR: VERSION '${VERSION}' is not valid semver (expected e.g. 1.2.3)"
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          semver_re='^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$'
+          if [[ ! "$version" =~ $semver_re ]]; then
+            printf 'error: VERSION is not valid semver: %s\\n' "$version" >&2
             exit 1
           fi
-          echo "Version ${VERSION} is valid semver."
+          printf 'version=%s\\n' "$version" >> "$GITHUB_OUTPUT"
+          printf 'tag=v%s\\n' "$version" >> "$GITHUB_OUTPUT"
 
-      # Publication uses the same gate as CI. A release must never be built
-      # from a tree that would fail the ordinary pull-request checks.
-      - name: Install golangci-lint (pinned)
+      - name: Verify module files
+        run: go mod tidy -diff
+
+      - name: Install golangci-lint
         run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.1.6
 
-      - name: Quality gate
+      - name: Quality checks
         run: make check
 
       - name: CLI smoke test
@@ -65,41 +65,33 @@ jobs:
 
       - name: Create or verify release tag
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
         run: |
           set -euo pipefail
-          TAG="${{ steps.version.outputs.tag }}"
-          SHA=$(git rev-parse HEAD)
+          sha="$(git rev-parse HEAD)"
 
-          if git ls-remote --tags origin "refs/tags/${TAG}" | grep -q "refs/tags/${TAG}$"; then
+          if git ls-remote --exit-code --refs origin "refs/tags/${TAG}" >/dev/null 2>&1; then
             git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
-            TARGET=$(git rev-list -n 1 "$TAG")
-            if [ "$TARGET" != "$SHA" ]; then
-              echo "ERROR: ${TAG} exists at ${TARGET}, not ${SHA}. Refusing to retarget a published tag."
+            target="$(git rev-parse "${TAG}^{commit}")"
+            if [[ "$target" != "$sha" ]]; then
+              printf 'error: %s already points to %s, not %s; refusing to retarget it\\n' "$TAG" "$target" "$sha" >&2
               exit 1
             fi
-            echo "Tag ${TAG} already points at ${SHA}; reusing it for an idempotent retry."
+            printf 'tag %s already points to %s; reusing it\\n' "$TAG" "$sha"
           else
-            git config user.name  "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git config user.name 'github-actions[bot]'
+            git config user.email 'github-actions[bot]@users.noreply.github.com'
             git tag "$TAG" -m "Release $TAG"
             git push origin "$TAG"
-            echo "Created tag ${TAG} at ${SHA}."
-          fi
-
-          # A retry after a partial publication must be able to upload the
-          # artifacts again. The tag stays fixed; only the release object is
-          # recreated from the verified commit.
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Removing incomplete release ${TAG} for a clean retry."
-            gh release delete "$TAG" --yes --cleanup-tag=false
+            printf 'created tag %s at %s\\n' "$TAG" "$sha"
           fi
 
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v7
+        uses: goreleaser/goreleaser-action@v7.3.0
         with:
           distribution: goreleaser
-          version: v2.5.1
+          version: v2.20.3
           args: release --clean
         env:
-          GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
