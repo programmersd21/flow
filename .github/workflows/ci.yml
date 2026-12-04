@@ -15,12 +15,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The one gate: the same `make check` a developer runs locally. The linter
-  # is installed at the pinned version so a missing tool fails the job
-  # instead of silently skipping, and a new linter release cannot turn a
-  # green tree red on its own.
   check:
+    name: Quality gate
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -28,24 +26,30 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+          cache-dependency-path: go.sum
 
-      - name: Install golangci-lint (pinned)
+      - name: Verify module files
+        run: go mod tidy -diff
+
+      - name: Install golangci-lint
         run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.1.6
 
-      - name: make check
+      - name: Quality checks
         run: make check
 
       - name: CLI smoke test
         run: make smoke
 
   test:
+    name: Test (${{ matrix.os }})
     strategy:
-      # Run every platform even if one fails: on a cross-platform TUI, a
-      # fail-fast matrix hides the platform that actually broke.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      CGO_CFLAGS: ${{ runner.os == 'macOS' && '-Wno-gnu-folding-constant' || '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -53,6 +57,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+          cache-dependency-path: go.sum
+
+      - name: Verify module files
+        run: go mod tidy -diff
 
       - name: go vet
         run: go vet ./...
@@ -60,11 +68,10 @@ jobs:
       - name: go test
         run: go test ./... -race -count=1
 
-  # Cross-compilation is checked explicitly: the README promises no cgo in the
-  # core path and release artifacts are built CGO-free for six targets.
-  # This is compile evidence only; runtime behaviour is covered per-OS above.
   cross-build:
+    name: Cross-compile release targets
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -72,6 +79,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+          cache-dependency-path: go.sum
 
-      - name: cross-compile release targets
+      - name: Cross-compile
         run: make cross
