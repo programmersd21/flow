@@ -101,7 +101,7 @@ tui. use `--json`, `--json-stream`, or `--format` for scripts.
 | live traffic | mirrored download and upload waveform with braille, block, and ascii rendering |
 | rate display | stable, shaded digits with peak and daily transfer totals |
 | layouts | hero, compact, mini, and tiny status-bar views |
-| network details | interface information, latency, and active network processes |
+| network details | interface information, latency, active network processes, and open ports (listening TCP & bound UDP) |
 | themes | 18 built-in palettes, custom TOML themes, and live preview |
 | resilient sampling | retries transient interface read failures without stopping the monitor |
 | output | json snapshots, json streams, custom format strings, and `.ansi` / `.txt` snapshots |
@@ -120,6 +120,7 @@ tui. use `--json`, `--json-stream`, or `--format` for scripts.
 | `t` | theme picker; use `j` / `k` to preview and `enter` to apply |
 | `i` / `I` | cycle interface / show interface details |
 | `n` | network processes |
+| `l` | open ports (listening tcp & bound udp, auto-refreshes every 5s; process names may require elevated permissions) |
 | `p` | pause or resume sampling |
 | `w` | change graph time window |
 | `d` | filter download and upload |

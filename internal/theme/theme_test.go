@@ -168,16 +168,16 @@ func TestANSIAccentsAreBlueAndGreen(t *testing.T) {
 	}
 }
 
-// ANSI gradients must climb to the brightest stop at the crest; ending on a
-// dimmer repeated stop made the top of the waveform look darkened.
+// ANSI gradients must climb to a vibrant bright stop at the crest (bright cyan
+// for download, bright yellow for upload) rather than washed-out white.
 func TestANSIGradientsEndBright(t *testing.T) {
 	SetTheme("ansi")
 	defer SetTheme("default")
-	if got := GradientHex(true, 1); got != "15" {
-		t.Errorf("download crest = %q, want 15", got)
+	if got := GradientHex(true, 1); got != "14" {
+		t.Errorf("download crest = %q, want 14", got)
 	}
-	if got := GradientHex(false, 1); got != "15" {
-		t.Errorf("upload crest = %q, want 15", got)
+	if got := GradientHex(false, 1); got != "11" {
+		t.Errorf("upload crest = %q, want 11", got)
 	}
 }
 

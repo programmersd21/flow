@@ -21,6 +21,7 @@ use `esc` or `q` to return. `ctrl+c` quits from every screen.
 | `i` | cycle network interface |
 | `I` | show interface details |
 | `n` | open network processes |
+| `l` | open ports (listening tcp & bound udp, auto-refreshes every 5s; `/` filter, `r` refresh) |
 | `p` | pause or resume sampling |
 | `r` | reset peaks and daily totals; press twice to confirm |
 | `+` / `-` | increase or decrease sampling interval |

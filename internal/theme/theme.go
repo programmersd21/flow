@@ -388,11 +388,11 @@ var themes = []Theme{
 		Good:   "10", // Bright green: readable on dark backgrounds
 		Warn:   "11", // Bright yellow
 		Bad:    "9",  // Bright red
-		// Bright 16-color ramps, ending on the brightest stop so the crest of
-		// the waveform is its highest-contrast point: blue -> cyan -> white
-		// for download, green -> yellow -> white for upload.
-		ANSIDownload: [5]string{"4", "12", "6", "14", "15"},
-		ANSIUpload:   [5]string{"2", "10", "3", "11", "15"},
+		// Bright 16-color ramps, ending on vibrant bright ANSI colors (cyan for
+		// download, yellow for upload) instead of white (15) so the waveform
+		// and hero accents stay saturated and legible.
+		ANSIDownload: [5]string{"4", "12", "6", "14", "14"},
+		ANSIUpload:   [5]string{"2", "10", "3", "11", "11"},
 		ANSILogo:     [4]string{"5", "13", "12", "14"},
 	},
 	{

@@ -1,3 +1,27 @@
+## [0.4.3] - 2026-12-05
+
+open ports viewer, reliability improvements, and release readiness.
+
+### added
+- interactive open ports overlay (`l`) showing locally listening tcp sockets
+  (`listen`) and locally bound udp sockets (`bound`) across ipv4 and ipv6,
+  with binding scope (`wildcard`, `loopback`, `specific`), process name and pid
+  when permitted, `/` text filtering, `r` manual refresh, automatic 5s
+  refresh with a 3s braille spinner indicator, `j` / `k` scrolling, and a
+  last-updated timestamp.
+- new `internal/ports` package with a testable `collector` interface,
+  per-refresh pid name caching, deterministic sorting, deduplication, and
+  explicit permission-limitation reporting.
+
+### changed
+- help overlay (`?`), `readme.md`, and `docs/keys.md` document the `l` open
+  ports shortcut, auto-refresh, and permission behavior.
+
+### fixed
+- `ansi` theme gradients (`ANSIDownload` / `ANSIUpload`) now end on vibrant
+  bright cyan (`14`) and bright yellow (`11`) instead of bright white (`15`),
+  keeping the waveform crest and hero accents saturated.
+
 ## [0.4.2] - 2026-12-03
 
 visual and usability release with reliability fixes. no new backend or data-path changes.

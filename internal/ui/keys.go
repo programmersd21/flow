@@ -28,6 +28,7 @@ type KeyMap struct {
 	Grid          key.Binding
 	Chrome        key.Binding
 	Settings      key.Binding
+	OpenPorts     key.Binding
 	ScrollUp      key.Binding
 	ScrollDown    key.Binding
 }
@@ -133,6 +134,10 @@ func DefaultKeyMap() KeyMap {
 		Settings: key.NewBinding(
 			key.WithKeys("o"),
 			key.WithHelp("o", "settings menu"),
+		),
+		OpenPorts: key.NewBinding(
+			key.WithKeys("l"),
+			key.WithHelp("l", "open ports"),
 		),
 		ScrollUp: key.NewBinding(
 			key.WithKeys("up", "k"),

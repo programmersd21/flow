@@ -1,0 +1,249 @@
+package ports
+
+import (
+	"context"
+	"fmt"
+	stdnet "net"
+	"sort"
+	"strings"
+
+	gopsnet "github.com/shirou/gopsutil/v3/net"
+	"github.com/shirou/gopsutil/v3/process"
+)
+
+// Protocol identifies the transport protocol of a socket.
+type Protocol string
+
+const (
+	ProtoTCP Protocol = "TCP"
+	ProtoUDP Protocol = "UDP"
+)
+
+// IPVersion identifies whether a socket is bound to IPv4 or IPv6.
+type IPVersion string
+
+const (
+	IPv4 IPVersion = "IPv4"
+	IPv6 IPVersion = "IPv6"
+)
+
+// BindingScope classifies the local address a socket is bound to.
+type BindingScope string
+
+const (
+	ScopeWildcard BindingScope = "wildcard"
+	ScopeLoopback BindingScope = "loopback"
+	ScopeSpecific BindingScope = "specific"
+)
+
+// Entry represents a single locally listening TCP or bound UDP socket.
+type Entry struct {
+	Protocol    Protocol
+	IPVersion   IPVersion
+	LocalIP     string
+	LocalPort   uint32
+	State       string
+	Scope       BindingScope
+	PID         int32
+	ProcessName string
+}
+
+// Result holds the collected open ports and whether process ownership was
+// partially hidden by OS permissions.
+type Result struct {
+	Entries           []Entry
+	PermissionLimited bool
+}
+
+// Collector enumerates locally listening TCP and bound UDP sockets.
+type Collector interface {
+	Collect(ctx context.Context) (Result, error)
+}
+
+// SystemCollector implements Collector using gopsutil.
+type SystemCollector struct{}
+
+// NewSystemCollector returns a Collector backed by the host OS.
+func NewSystemCollector() Collector {
+	return SystemCollector{}
+}
+
+// Collect enumerates TCP LISTEN and UDP bound sockets on IPv4 and IPv6.
+func (SystemCollector) Collect(ctx context.Context) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+
+	tcpConns, err := gopsnet.ConnectionsWithContext(ctx, "tcp")
+	if err != nil {
+		return Result{}, fmt.Errorf("ports: tcp connections: %w", err)
+	}
+
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+
+	udpConns, err := gopsnet.ConnectionsWithContext(ctx, "udp")
+	if err != nil {
+		return Result{}, fmt.Errorf("ports: udp connections: %w", err)
+	}
+
+	pidNames := make(map[int32]string)
+	resolve := func(pid int32) string {
+		if pid <= 0 {
+			return ""
+		}
+		if name, ok := pidNames[pid]; ok {
+			return name
+		}
+		name := lookupProcessName(ctx, pid)
+		pidNames[pid] = name
+		return name
+	}
+
+	type dedupKey struct {
+		proto Protocol
+		ipVer IPVersion
+		ip    string
+		port  uint32
+		state string
+		pid   int32
+	}
+
+	seen := make(map[dedupKey]struct{})
+	var entries []Entry
+	permLimited := false
+
+	appendConn := func(c gopsnet.ConnectionStat, proto Protocol, state string) {
+		if c.Laddr.Port == 0 {
+			return
+		}
+		ipStr := normalizeIP(c.Laddr.IP)
+		ipVer := classifyIPVersion(ipStr)
+		scope := classifyScope(ipStr)
+
+		key := dedupKey{
+			proto: proto,
+			ipVer: ipVer,
+			ip:    ipStr,
+			port:  c.Laddr.Port,
+			state: state,
+			pid:   c.Pid,
+		}
+		if _, exists := seen[key]; exists {
+			return
+		}
+		seen[key] = struct{}{}
+
+		if c.Pid <= 0 {
+			permLimited = true
+		}
+
+		entries = append(entries, Entry{
+			Protocol:    proto,
+			IPVersion:   ipVer,
+			LocalIP:     ipStr,
+			LocalPort:   c.Laddr.Port,
+			State:       state,
+			Scope:       scope,
+			PID:         c.Pid,
+			ProcessName: resolve(c.Pid),
+		})
+	}
+
+	for _, c := range tcpConns {
+		if !strings.EqualFold(c.Status, "LISTEN") {
+			continue
+		}
+		appendConn(c, ProtoTCP, "LISTEN")
+	}
+
+	for _, c := range udpConns {
+		// UDP sockets are connectionless; never label them LISTEN.
+		appendConn(c, ProtoUDP, "BOUND")
+	}
+
+	SortEntries(entries)
+
+	return Result{
+		Entries:           entries,
+		PermissionLimited: permLimited,
+	}, nil
+}
+
+// SortEntries sorts entries deterministically by port, protocol, IP version,
+// local IP, and PID.
+func SortEntries(entries []Entry) {
+	sort.Slice(entries, func(i, j int) bool {
+		a, b := entries[i], entries[j]
+		if a.LocalPort != b.LocalPort {
+			return a.LocalPort < b.LocalPort
+		}
+		if a.Protocol != b.Protocol {
+			return a.Protocol < b.Protocol
+		}
+		if a.IPVersion != b.IPVersion {
+			return a.IPVersion < b.IPVersion
+		}
+		if a.LocalIP != b.LocalIP {
+			return a.LocalIP < b.LocalIP
+		}
+		return a.PID < b.PID
+	})
+}
+
+func lookupProcessName(ctx context.Context, pid int32) string {
+	p, err := process.NewProcessWithContext(ctx, pid)
+	if err != nil {
+		return ""
+	}
+	name, err := p.NameWithContext(ctx)
+	if err != nil {
+		return ""
+	}
+	return name
+}
+
+func normalizeIP(raw string) string {
+	if raw == "" || raw == "*" {
+		return "0.0.0.0"
+	}
+	// Strip IPv6 zone if present for parsing, but keep normalized string.
+	host := raw
+	if idx := strings.IndexByte(raw, '%'); idx != -1 {
+		host = raw[:idx]
+	}
+	ip := stdnet.ParseIP(host)
+	if ip == nil {
+		return raw
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
+	}
+	return ip.String()
+}
+
+func classifyIPVersion(ipStr string) IPVersion {
+	ip := stdnet.ParseIP(ipStr)
+	if ip != nil && ip.To4() == nil {
+		return IPv6
+	}
+	return IPv4
+}
+
+func classifyScope(ipStr string) BindingScope {
+	ip := stdnet.ParseIP(ipStr)
+	if ip == nil {
+		if ipStr == "::" || ipStr == "0.0.0.0" || ipStr == "*" {
+			return ScopeWildcard
+		}
+		return ScopeSpecific
+	}
+	if ip.IsUnspecified() {
+		return ScopeWildcard
+	}
+	if ip.IsLoopback() {
+		return ScopeLoopback
+	}
+	return ScopeSpecific
+}

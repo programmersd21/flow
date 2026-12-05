@@ -380,6 +380,7 @@ func renderHelp(m Model) string {
 			{"i", "cycle interface"},
 			{"I", "interface details"},
 			{"n", "network processes"},
+			{"l", "open ports"},
 			{"w", "cycle time window"},
 			{"+ / -", "refresh rate"},
 			{"p", "pause / resume"},

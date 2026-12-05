@@ -18,6 +18,7 @@ import (
 	"github.com/programmersd21/flow/internal/config"
 	"github.com/programmersd21/flow/internal/history"
 	"github.com/programmersd21/flow/internal/ping"
+	"github.com/programmersd21/flow/internal/ports"
 	"github.com/programmersd21/flow/internal/processes"
 	"github.com/programmersd21/flow/internal/render"
 	"github.com/programmersd21/flow/internal/sampler"
@@ -38,6 +39,16 @@ type sampleMsg struct {
 type sampleRestartMsg struct{ gen uint64 }
 
 type processesMsg []processes.Info
+
+type portsLoadedMsg struct {
+	gen    uint64
+	result ports.Result
+	err    error
+}
+
+type portsTickMsg struct {
+	gen uint64
+}
 
 type pingMsg struct {
 	latency time.Duration
@@ -120,20 +131,32 @@ type rateState struct {
 // overlayState is whatever is drawn on top of the dashboard. It answers exactly
 // one question — what does the user see right now — and nothing else.
 type overlayState struct {
-	help        bool
-	helpScroll  int
-	processes   bool
-	themes      bool
-	themeIndex  int
-	themeBefore string
-	iface       bool
-	ifaceDetail *collector.InterfaceDetail
-	settings    bool
-	settingsIdx int
-	procScroll  int
-	ifaceScroll int
-	toast       string
-	toastAt     time.Time
+	help           bool
+	helpScroll     int
+	processes      bool
+	themes         bool
+	themeIndex     int
+	themeBefore    string
+	iface          bool
+	ifaceDetail    *collector.InterfaceDetail
+	settings       bool
+	settingsIdx    int
+	procScroll     int
+	ifaceScroll    int
+	ports          bool
+	portsScroll    int
+	portsFilter    string
+	portsFiltering bool
+	portsResult    ports.Result
+	portsErr       error
+	portsLoading   bool
+	portsInFlight  bool
+	portsGen       uint64
+	portsUpdatedAt time.Time
+	portsAnimUntil time.Time
+	portsCancel    context.CancelFunc
+	toast          string
+	toastAt        time.Time
 }
 
 // ifaceState tracks which interface is being displayed and what else exists.
@@ -191,10 +214,11 @@ type Model struct {
 	over  overlayState
 	iface ifaceState
 
-	downHist *history.Ring
-	upHist   *history.Ring
-	tracker  *history.Tracker
-	procs    []processes.Info
+	downHist       *history.Ring
+	upHist         *history.Ring
+	tracker        *history.Tracker
+	procs          []processes.Info
+	portsCollector ports.Collector
 
 	viewMode      ViewMode
 	unitMode      UnitMode
@@ -282,6 +306,7 @@ func New(
 		downHist:        history.New(histCap),
 		upHist:          history.New(histCap),
 		tracker:         loadTracker(cfg.HistoryEnabled()),
+		portsCollector:  ports.NewSystemCollector(),
 		unitMode:        unitMode,
 		viewMode:        forced,
 		bitsMode:        cfg.Bits,
@@ -372,6 +397,30 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case processesMsg:
 		m.procs = msg
 		return m, nil
+
+	case portsLoadedMsg:
+		if msg.gen != m.over.portsGen || !m.over.ports {
+			return m, nil
+		}
+		m.over.portsInFlight = false
+		m.over.portsLoading = false
+		m.over.portsErr = msg.err
+		if msg.err == nil {
+			m.over.portsResult = msg.result
+			m.over.portsUpdatedAt = time.Now()
+		}
+		return m, nil
+
+	case portsTickMsg:
+		if !m.over.ports || msg.gen != m.over.portsGen {
+			return m, nil
+		}
+		var cmds []tea.Cmd
+		if !m.over.portsInFlight {
+			cmds = append(cmds, m.startPortsRefresh())
+		}
+		cmds = append(cmds, portsTick(m.over.portsGen))
+		return m, tea.Batch(cmds...)
 
 	case sampleRestartMsg:
 		if msg.gen == m.samplerGen {
@@ -552,6 +601,56 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if m.over.ports {
+		if m.over.portsFiltering {
+			switch msg.String() {
+			case "esc", "enter":
+				m.over.portsFiltering = false
+				return m, nil
+			case "backspace":
+				runes := []rune(m.over.portsFilter)
+				if len(runes) > 0 {
+					m.over.portsFilter = string(runes[:len(runes)-1])
+					m.over.portsScroll = 0
+				}
+				return m, nil
+			default:
+				if msg.Type == tea.KeyRunes {
+					m.over.portsFilter += string(msg.Runes)
+					m.over.portsScroll = 0
+				} else if msg.String() == " " {
+					m.over.portsFilter += " "
+					m.over.portsScroll = 0
+				}
+				return m, nil
+			}
+		}
+
+		switch {
+		case msg.String() == "esc", msg.String() == "q", key.Matches(msg, m.keys.OpenPorts):
+			m.closePortsOverlay()
+			return m, nil
+		case msg.String() == "/":
+			m.over.portsFiltering = true
+			return m, nil
+		case key.Matches(msg, m.keys.Reset):
+			if !m.over.portsInFlight {
+				return m, m.startPortsRefresh()
+			}
+			return m, nil
+		case key.Matches(msg, m.keys.ScrollUp):
+			m.over.portsScroll = max(0, m.over.portsScroll-1)
+			return m, nil
+		case key.Matches(msg, m.keys.ScrollDown):
+			m.over.portsScroll++
+			return m, nil
+		case key.Matches(msg, m.keys.Chrome):
+			m.hideChrome = !m.hideChrome
+			return m, nil
+		}
+		return m, nil
+	}
+
 	// Modal views own keyboard focus. Only their close keys work until the
 	// user returns to the dashboard; other shortcuts must not mutate state
 	// behind an overlay.
@@ -631,6 +730,19 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.over.procScroll = 0
 			m.over.help = false
 			return m, refreshProcesses()
+		}
+
+	case key.Matches(msg, m.keys.OpenPorts):
+		if !m.over.ports {
+			m.over.ports = true
+			m.over.portsScroll = 0
+			m.over.portsFilter = ""
+			m.over.portsFiltering = false
+			m.over.portsErr = nil
+			m.over.portsLoading = true
+			m.over.portsGen++
+			m.over.help = false
+			return m, tea.Batch(m.startPortsRefresh(), portsTick(m.over.portsGen))
 		}
 
 	case key.Matches(msg, m.keys.Pause):
@@ -841,6 +953,9 @@ func (m Model) View() string {
 	}
 	if m.over.processes {
 		return renderProcesses(m)
+	}
+	if m.over.ports {
+		return renderPorts(m)
 	}
 	if m.over.iface {
 		return renderIfaceDetails(m)
@@ -1078,6 +1193,45 @@ func refreshIfaceDetails(ifaceName string) tea.Cmd {
 		}
 		return ifaceDetailMsg{detail: detail}
 	}
+}
+
+const portsRefreshInterval = 5 * time.Second
+
+func (m *Model) startPortsRefresh() tea.Cmd {
+	if m.over.portsCancel != nil {
+		m.over.portsCancel()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	m.over.portsCancel = cancel
+	m.over.portsInFlight = true
+	m.over.portsAnimUntil = time.Now().Add(3 * time.Second)
+	gen := m.over.portsGen
+	col := m.portsCollector
+	if col == nil {
+		col = ports.NewSystemCollector()
+	}
+	return func() tea.Msg {
+		defer cancel()
+		res, err := col.Collect(ctx)
+		return portsLoadedMsg{gen: gen, result: res, err: err}
+	}
+}
+
+func (m *Model) closePortsOverlay() {
+	m.over.ports = false
+	m.over.portsFiltering = false
+	m.over.portsInFlight = false
+	m.over.portsGen++
+	if m.over.portsCancel != nil {
+		m.over.portsCancel()
+		m.over.portsCancel = nil
+	}
+}
+
+func portsTick(gen uint64) tea.Cmd {
+	return tea.Tick(portsRefreshInterval, func(time.Time) tea.Msg {
+		return portsTickMsg{gen: gen}
+	})
 }
 
 func loadTracker(enabled bool) *history.Tracker {
