@@ -52,13 +52,14 @@ activity in one focused view.
 
 ## install
 
-**go**
+**homebrew (macos and linux)**
 
 ```sh
-go install github.com/programmersd21/flow/cmd/flow@latest
+brew tap programmersd21/flow
+brew install flow
 ```
 
-**homebrew**
+or install in one command:
 
 ```sh
 brew install programmersd21/flow/flow
@@ -70,11 +71,18 @@ brew install programmersd21/flow/flow
 yay -S flow-network-monitor-bin
 ```
 
+**go**
+
+```sh
+go install github.com/programmersd21/flow/cmd/flow@latest
+```
+
 **prebuilt binaries**
 
 [download the latest release](https://github.com/programmersd21/flow/releases/latest)
-for linux, macos, or windows. archives include amd64 and arm64 builds with
-checksums.
+for linux, macos, or windows. releases include amd64 and arm64 archives plus
+a `checksums.txt` file. verify the checksum before installing a downloaded
+archive.
 
 ## quick start
 
