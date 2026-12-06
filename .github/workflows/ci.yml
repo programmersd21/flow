@@ -87,3 +87,21 @@ jobs:
 
       - name: Cross-compile
         run: make cross
+
+  nix:
+    name: Nix build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Build with Nix
+        run: nix build .#flow --print-build-logs
+
+      - name: Run built binary
+        run: ./result/bin/flow --version

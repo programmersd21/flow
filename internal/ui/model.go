@@ -476,10 +476,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case sampleRestartMsg:
-		if msg.gen == m.samplerGen {
-			return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
-		}
-		return m, nil
+		// The pending wait unblocked because the sampler was replaced.
+		// Re-arm on the current generation: initiators (refresh keys,
+		// interface switch) deliberately return no wait of their own.
+		return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
 
 	case pingMsg:
 		m.rates.pingLatency = msg.latency
@@ -859,10 +859,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.downHist = history.New(m.downHist.Cap())
 		m.upHist = history.New(m.upHist.Cap())
 		m.restartSampler(newIface)
-		return m, tea.Batch(
-			waitForSample(m.smp.Out, m.samplerDone, m.samplerGen),
-			refreshInterfaces(),
-		)
+		return m, refreshInterfaces()
 
 	case key.Matches(msg, m.keys.Bits):
 		m.bitsMode = !m.bitsMode

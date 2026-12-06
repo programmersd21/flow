@@ -75,6 +75,20 @@ yay -S flow-network-monitor-bin
 
 the AUR package is community-maintained and may lag the latest release.
 
+**nix**
+
+try it without installing:
+
+```sh
+nix run github:programmersd21/flow
+```
+
+or install it into your profile:
+
+```sh
+nix profile install github:programmersd21/flow
+```
+
 **go**
 
 ```sh

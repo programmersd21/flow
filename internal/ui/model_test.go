@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/programmersd21/flow/internal/collector"
@@ -732,5 +733,58 @@ func TestProcessesErrorWithoutRowsIsActionable(t *testing.T) {
 	}
 	if !strings.Contains(view, "insufficient permissions") {
 		t.Fatalf("process error is not actionable:\n%s", view)
+	}
+}
+
+func TestRefreshKeysRearmSamplerWait(t *testing.T) {
+	m := baseModel(t, 80, 24)
+	if m.refreshInterval != 100*time.Millisecond {
+		t.Fatalf("refreshInterval = %v, want 100ms", m.refreshInterval)
+	}
+	oldGen := m.samplerGen
+	nm, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'+'}})
+	if cmd != nil {
+		t.Fatal("'+' must not arm a second wait; the restart message re-arms")
+	}
+	model := nm.(Model)
+	if model.samplerCtx != nil {
+		defer model.samplerCtx()
+	}
+	if model.refreshInterval != 50*time.Millisecond {
+		t.Fatalf("refreshInterval = %v, want 50ms", model.refreshInterval)
+	}
+	if model.samplerGen == oldGen {
+		t.Fatal("'+' did not restart the sampler")
+	}
+	// The pending wait unblocks with the stale generation after a restart.
+	// Handling it must re-arm on the current generation, not drop the wait.
+	nm, cmd = model.Update(sampleRestartMsg{gen: oldGen})
+	if cmd == nil {
+		t.Fatal("stale restart message did not re-arm the sampler wait")
+	}
+	model = nm.(Model)
+	delivered := make(chan tea.Msg, 1)
+	go func() { delivered <- cmd() }()
+	select {
+	case msg := <-delivered:
+		sm, ok := msg.(sampleMsg)
+		if !ok {
+			t.Fatalf("re-armed wait delivered %T, want sampleMsg", msg)
+		}
+		if sm.gen != model.samplerGen {
+			t.Fatalf("sample gen = %d, want %d", sm.gen, model.samplerGen)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("re-armed sampler wait did not deliver within 2s")
+	}
+	// At the fastest step there is no restart and no generation change.
+	model.refreshInterval = 25 * time.Millisecond
+	genBefore := model.samplerGen
+	nm, cmd = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'+'}})
+	if cmd != nil {
+		t.Fatal("'+' at the fastest interval armed a sampler wait")
+	}
+	if got := nm.(Model).samplerGen; got != genBefore {
+		t.Fatalf("sampler restarted at the boundary: gen %d -> %d", genBefore, got)
 	}
 }

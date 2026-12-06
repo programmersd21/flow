@@ -16,6 +16,9 @@ changes, graph scaling, main-screen polish, and honest failure states.
   cleanly: `~/.local/bin` when on PATH (otherwise Go's bin directory) by
   default, with `PREFIX` (and `DESTDIR`) overrides for system or
   packaging installs.
+- nix packaging: `package.nix` (`buildGoModule`) and a `flake.nix` for
+  reproducible builds (`nix build .#flow`, `nix run`), with a CI nix
+  build check.
 
 ### changed
 - interface lists refresh at startup, on `i` / `I`, and after switching, so
