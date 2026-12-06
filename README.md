@@ -13,6 +13,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/go-1.24.2-a6d189?style=for-the-badge&logo=go&logoColor=white&labelColor=334a45" alt="go 1.24.2">
   <a href="https://github.com/programmersd21/flow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/programmersd21/flow/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=ci&color=69c49b&labelColor=334a45" alt="ci status"></a>
+  <a href="https://github.com/programmersd21/flow/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/programmersd21/flow/release.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=release&color=5ebfd1&labelColor=334a45" alt="release workflow status"></a>
   <a href="https://github.com/programmersd21/flow/releases/latest"><img src="https://img.shields.io/github/v/release/programmersd21/flow?style=for-the-badge&logo=github&logoColor=white&labelColor=334a45&color=5ebfd1" alt="latest release"></a>
   <a href="https://github.com/programmersd21/flow/releases"><img src="https://img.shields.io/github/downloads/programmersd21/flow/total?style=for-the-badge&logo=github&logoColor=white&label=downloads&labelColor=334a45&color=69c49b" alt="github release downloads"></a>
   <a href="https://aur.archlinux.org/packages/flow-network-monitor-bin"><img src="https://img.shields.io/aur/version/flow-network-monitor-bin?style=for-the-badge&logo=archlinux&logoColor=white&labelColor=334a45&color=a6d189" alt="aur package version"></a>
@@ -185,6 +186,7 @@ run the project checks with `make check`. see [contributing](CONTRIBUTING.md) be
 - [status bar integrations](docs/integrations.md)
 - [json output](docs/json.md)
 - [architecture](docs/architecture.md)
+- [release process](docs/releasing.md)
 - [changelog](CHANGELOG.md)
 
 ## support
