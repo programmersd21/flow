@@ -52,3 +52,21 @@ release:
   name_template: 'flow {{.Version}}'
   header: |
     **see ur network breathe!**
+
+brews:
+  - repository:
+      owner: programmersd21
+      name: homebrew-flow
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Formula
+    homepage: "https://github.com/programmersd21/flow"
+    description: "Real-time network bandwidth monitor for the terminal"
+    license: "MIT"
+    commit_author:
+      name: github-actions[bot]
+      email: github-actions[bot]@users.noreply.github.com
+    commit_msg_template: "brew formula update for {{ .ProjectName }} v{{ .Version }}"
+    install: |
+      bin.install "flow"
+    test: |
+      assert_match "flow", shell_output("#{bin}/flow --version")
