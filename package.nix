@@ -6,8 +6,7 @@ buildGoModule rec {
 
   src = ./.;
 
-  # Placeholder replaced with the hash printed by `nix build` (see CI).
-  vendorHash = lib.fakeHash;
+  vendorHash = "sha256-NCBYfhmIeywT1uuwvEpBKiGj94/7f1fadRHgv2SSu8w=";
 
   subPackages = [ "cmd/flow" ];
 
