@@ -10,6 +10,9 @@ buildGoModule rec {
 
   subPackages = [ "cmd/flow" ];
 
+  # CLI tests need a real network interface, which the Nix sandbox lacks.
+  doCheck = false;
+
   ldflags = [
     "-s"
     "-w"
