@@ -13,8 +13,9 @@ changes, graph scaling, main-screen polish, and honest failure states.
 - network processes overlay reports collection failures and supports `r` to
   reload while keeping previously loaded rows visible.
 - `make install` and `make uninstall` install/remove the current build
-  cleanly: Go's bin directory by default, with `PREFIX` (and `DESTDIR`)
-  overrides for system or packaging installs.
+  cleanly: `~/.local/bin` when on PATH (otherwise Go's bin directory) by
+  default, with `PREFIX` (and `DESTDIR`) overrides for system or
+  packaging installs.
 
 ### changed
 - interface lists refresh at startup, on `i` / `I`, and after switching, so

@@ -180,9 +180,9 @@ cd flow
 make build
 ```
 
-install the current build into Go's bin directory with `make install`
-(add `PREFIX=/usr/local` for a system install), and remove it with
-`make uninstall`. run the project checks with `make check`. see
+install the current build with `make install` (uses `~/.local/bin` when
+it's on your PATH, otherwise Go's bin directory; add `PREFIX=/usr/local`
+for a system install), and remove it with `make uninstall`. run the project checks with `make check`. see
 [contributing](CONTRIBUTING.md) before opening a pull request.
 
 ## documentation

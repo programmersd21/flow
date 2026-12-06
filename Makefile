@@ -22,9 +22,10 @@ endif
 
 BUILDDIR  := bin
 
-# Install destination. Defaults to Go's bin directory so `make install`
-# needs no root. Override with PREFIX=/usr/local for a system install, or
-# pair PREFIX with DESTDIR for packaging (DESTDIR=/tmp/pkg PREFIX=/usr/local).
+# Install destination. With PREFIX set, flow goes to PREFIX/bin (prefixed by
+# DESTDIR for packaging). Without PREFIX, Unix prefers ~/.local/bin when it is
+# already on PATH so `flow` works with no root and no PATH edits; otherwise it
+# falls back to Go's bin directory. Windows uses Go's bin directory.
 GO_BIN_DIR := $(shell go env GOBIN 2>/dev/null)
 ifeq ($(GO_BIN_DIR),)
 ifeq ($(OS),Windows_NT)
@@ -33,8 +34,18 @@ else
 GO_BIN_DIR := $(firstword $(subst :, ,$(shell go env GOPATH 2>/dev/null)))/bin
 endif
 endif
+USER_PATH := $(shell printf '%s' "$$PATH")
+LOCAL_BIN := $(HOME)/.local/bin
+PATH_HAS_LOCAL_BIN := $(if $(findstring :$(LOCAL_BIN):,:$(USER_PATH):),yes,$(if $(findstring :$(LOCAL_BIN)/:,:$(USER_PATH):),yes,))
+ifeq ($(OS),Windows_NT)
+DEFAULT_BIN_DIR := $(GO_BIN_DIR)
+else ifeq ($(PATH_HAS_LOCAL_BIN),yes)
+DEFAULT_BIN_DIR := $(LOCAL_BIN)
+else
+DEFAULT_BIN_DIR := $(GO_BIN_DIR)
+endif
 PREFIX ?=
-DEST_BIN_DIR := $(if $(PREFIX),$(PREFIX)$(SEP)bin,$(GO_BIN_DIR))
+DEST_BIN_DIR := $(if $(PREFIX),$(PREFIX)$(SEP)bin,$(DEFAULT_BIN_DIR))
 DEST_BIN_DIR := $(DESTDIR)$(DEST_BIN_DIR)
 INSTALL_SRC := $(BUILDDIR)$(SEP)$(BINARY)
 INSTALL_DST := $(DEST_BIN_DIR)$(SEP)$(BINARY)
