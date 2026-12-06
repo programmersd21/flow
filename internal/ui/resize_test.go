@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/programmersd21/flow/internal/history"
@@ -174,4 +176,51 @@ func TestThemePickerSelectionUsesPointer(t *testing.T) {
 		}
 	}
 	t.Fatal("selected Atelier row not found")
+}
+
+// TestResizePreservesGraphHistory: window resizes must not truncate or
+// reorder the sample history; they only change the viewport.
+func TestResizePreservesGraphHistory(t *testing.T) {
+	m := baseModel(t, 80, 24)
+	m.refreshInterval = time.Second
+	for i := 0; i < 300; i++ {
+		m.downHist.Push(float64(i) * 1000)
+		m.upHist.Push(float64(i) * 100)
+	}
+	wantDown := m.downHist.Slice()
+	wantUp := m.upHist.Slice()
+
+	sizes := [][2]int{{20, 5}, {40, 10}, {200, 60}, {60, 18}, {1, 1}, {80, 24}}
+	for _, sz := range sizes {
+		next, _ := m.Update(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
+		m = next.(Model)
+		if !slices.Equal(m.downHist.Slice(), wantDown) {
+			t.Fatalf("resize to %dx%d changed download history", sz[0], sz[1])
+		}
+		if !slices.Equal(m.upHist.Slice(), wantUp) {
+			t.Fatalf("resize to %dx%d changed upload history", sz[0], sz[1])
+		}
+	}
+}
+
+// TestViewFitsAnyTerminal checks the full View output, including chrome, at
+// narrow widths where the old content-width clamp could exceed the terminal.
+func TestViewFitsAnyTerminal(t *testing.T) {
+	heights := []int{1, 2, 3, 5, 8, 12, 18, 24, 40}
+	for w := 1; w <= 82; w++ {
+		for _, h := range heights {
+			m := baseModel(t, w, h)
+			m.refreshInterval = time.Second
+			out := m.View()
+			lines := strings.Split(out, "\n")
+			if len(lines) > h {
+				t.Fatalf("%dx%d: View has %d lines", w, h, len(lines))
+			}
+			for i, line := range lines {
+				if got := lipgloss.Width(line); got > w {
+					t.Fatalf("%dx%d: line %d width %d: %q", w, h, i, got, truncate(line, 40))
+				}
+			}
+		}
+	}
 }

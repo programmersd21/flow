@@ -140,14 +140,87 @@ func TestOpenPortsErrorAndEmptyStates(t *testing.T) {
 
 	m2, _ := m.Update(portsLoadedMsg{gen: m.over.portsGen, err: errors.New("permission denied")})
 	m = m2.(Model)
-	if !strings.Contains(m.View(), "failed to read open ports") {
-		t.Errorf("expected error state in view, got:\n%s", m.View())
+	view := m.View()
+	if !strings.Contains(view, "failed to read open ports") {
+		t.Errorf("expected error state in view, got:\n%s", view)
+	}
+	if !strings.Contains(view, "insufficient permissions") {
+		t.Errorf("expected actionable permission error in view, got:\n%s", view)
 	}
 
 	m2, _ = m.Update(portsLoadedMsg{gen: m.over.portsGen, result: ports.Result{}})
 	m = m2.(Model)
 	if !strings.Contains(m.View(), "no open ports found") {
 		t.Errorf("expected empty state in view, got:\n%s", m.View())
+	}
+}
+
+func TestOpenPortsFilterTermsAreANDed(t *testing.T) {
+	entries := []ports.Entry{
+		{Protocol: ports.ProtoTCP, IPVersion: ports.IPv4, LocalIP: "0.0.0.0", LocalPort: 8080, State: "LISTEN", ProcessName: "nginx", PID: 10},
+		{Protocol: ports.ProtoUDP, IPVersion: ports.IPv4, LocalIP: "0.0.0.0", LocalPort: 5353, State: "BOUND", ProcessName: "nginx", PID: 11},
+		{Protocol: ports.ProtoTCP, IPVersion: ports.IPv4, LocalIP: "127.0.0.1", LocalPort: 3000, State: "LISTEN", ProcessName: "node", PID: 12},
+	}
+	if got := filterPorts(entries, "tcp nginx"); len(got) != 1 || got[0].LocalPort != 8080 {
+		t.Fatalf("filter 'tcp nginx' = %+v", got)
+	}
+	if got := filterPorts(entries, "udp nginx"); len(got) != 1 || got[0].LocalPort != 5353 {
+		t.Fatalf("filter 'udp nginx' = %+v", got)
+	}
+	if got := filterPorts(entries, "8080 nginx"); len(got) != 1 {
+		t.Fatalf("filter '8080 nginx' = %+v", got)
+	}
+	if got := filterPorts(entries, "udp node"); len(got) != 0 {
+		t.Fatalf("filter 'udp node' = %+v, want none", got)
+	}
+}
+
+func TestOpenPortsSortKeyCycles(t *testing.T) {
+	m := newTestModel(t, 100, 30)
+	m.keys = DefaultKeyMap()
+	m.over.ports = true
+	m.over.portsResult = ports.Result{Entries: []ports.Entry{
+		{Protocol: ports.ProtoUDP, LocalIP: "0.0.0.0", LocalPort: 5353, ProcessName: "mdns", PID: 300},
+		{Protocol: ports.ProtoTCP, LocalIP: "0.0.0.0", LocalPort: 80, ProcessName: "nginx", PID: 100},
+	}}
+
+	if m.over.portsSort != ports.SortPort {
+		t.Fatalf("default sort = %s, want port", m.over.portsSort)
+	}
+	m = sendKey(m, "s")
+	if m.over.portsSort != ports.SortProcess {
+		t.Fatalf("after s sort = %s, want process", m.over.portsSort)
+	}
+	sorted := sortedPorts(m)
+	if sorted[0].ProcessName != "mdns" {
+		t.Fatalf("process sort first = %+v", sorted[0])
+	}
+	m = sendKey(m, "s")
+	if m.over.portsSort != ports.SortProtocol {
+		t.Fatalf("after second s sort = %s, want protocol", m.over.portsSort)
+	}
+	m = sendKey(m, "s")
+	if m.over.portsSort != ports.SortPort {
+		t.Fatalf("after third s sort = %s, want port", m.over.portsSort)
+	}
+}
+
+func TestOpenPortsRefreshErrorKeepsStaleRows(t *testing.T) {
+	m := newTestModel(t, 100, 30)
+	m.keys = DefaultKeyMap()
+	m.over.ports = true
+	m.over.portsResult = ports.Result{Entries: []ports.Entry{
+		{Protocol: ports.ProtoTCP, IPVersion: ports.IPv4, LocalIP: "0.0.0.0", LocalPort: 8080, State: "LISTEN", ProcessName: "nginx", PID: 10},
+	}}
+	m.over.portsErr = errors.New("permission denied")
+	m.over.portsLoading = false
+
+	view := m.View()
+	if !strings.Contains(view, "refresh failed") {
+		t.Errorf("expected stale-refresh warning, got:\n%s", view)
+	}
+	if !strings.Contains(view, "8080") {
+		t.Errorf("stale rows should remain visible, got:\n%s", view)
 	}
 }
 

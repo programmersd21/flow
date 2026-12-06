@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/programmersd21/flow/internal/collector"
 	"github.com/programmersd21/flow/internal/config"
 	"github.com/programmersd21/flow/internal/processes"
 	"github.com/programmersd21/flow/internal/sampler"
@@ -448,6 +449,148 @@ func TestInterfaceCycleStartsAtCurrentInterface(t *testing.T) {
 	}
 }
 
+func TestInterfaceCycleDoesNotSkipFirstWhenNameUnlisted(t *testing.T) {
+	m := newTestModel(t, 80, 24)
+	m.keys = DefaultKeyMap()
+	// "auto" is not a real interface name; cycling must start at all[0].
+	m.iface = newIfaceState([]string{"eth0", "wlan0"}, "auto")
+	m.samplerCtx = func() {}
+
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	m = next.(Model)
+	if m.iface.name != "eth0" {
+		t.Fatalf("first i press with unlisted current selected %q, want eth0", m.iface.name)
+	}
+}
+
+func TestInterfaceListRefreshHandlesHotplug(t *testing.T) {
+	m := newTestModel(t, 80, 24)
+	m.keys = DefaultKeyMap()
+	m.iface = newIfaceState([]string{"lo", "eth0"}, "lo")
+	m.samplerCtx = func() {}
+
+	next, _ := m.Update(ifaceListMsg{all: []string{"lo", "eth0", "usb0"}})
+	m = next.(Model)
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	m = next.(Model)
+	if m.iface.name != "eth0" {
+		t.Fatalf("cycle after hotplug selected %q, want eth0", m.iface.name)
+	}
+
+	// The selected interface disappears: the next cycle starts at the first
+	// remaining interface instead of skipping it.
+	m.iface.name = "usb0"
+	next, _ = m.Update(ifaceListMsg{all: []string{"lo", "eth0"}})
+	m = next.(Model)
+	if m.iface.idx != -1 {
+		t.Fatalf("missing selected interface idx = %d, want -1", m.iface.idx)
+	}
+	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	m = next.(Model)
+	if m.iface.name != "lo" {
+		t.Fatalf("cycle after unplug selected %q, want lo", m.iface.name)
+	}
+}
+
+func TestInterfaceListRefreshErrorKeepsKnownList(t *testing.T) {
+	m := newTestModel(t, 80, 24)
+	all := []string{"lo", "eth0"}
+	m.iface = newIfaceState(all, "lo")
+
+	next, _ := m.Update(ifaceListMsg{err: errors.New("temporary failure")})
+	m = next.(Model)
+	if len(m.iface.all) != 2 || m.iface.all[1] != "eth0" {
+		t.Fatalf("failed refresh replaced interface list: %+v", m.iface.all)
+	}
+}
+
+func TestInterfaceDetailErrorClosesCleanlyWithToast(t *testing.T) {
+	m := newTestModel(t, 100, 30)
+	m.keys = DefaultKeyMap()
+	m.over.iface = true
+	m.over.ifaceDetail = nil
+
+	next, _ := m.Update(ifaceDetailMsg{name: m.iface.name, err: errors.New("interface \"eth0\" not found")})
+	m = next.(Model)
+	if m.over.iface {
+		t.Fatal("interface detail error should close the overlay")
+	}
+	if m.over.ifaceDetail != nil {
+		t.Fatal("failed load should not leave stale detail data")
+	}
+	if !strings.Contains(m.over.toast, "not found") || !strings.Contains(m.over.toast, "press i") {
+		t.Fatalf("toast = %q, want actionable interface error", m.over.toast)
+	}
+
+	next, _ = m.Update(ifaceDetailMsg{name: m.iface.name, detail: &collector.InterfaceDetail{
+		Name: m.iface.name, HardwareAddr: "aa:bb:cc:dd:ee:ff", Addrs: []string{"10.0.0.2/24"}, IsUp: true, Mtu: 1500,
+	}})
+	m = next.(Model)
+	if m.over.ifaceDetail == nil {
+		t.Fatal("successful reload should populate detail data")
+	}
+	m.over.iface = true
+	view := m.View()
+	if !strings.Contains(view, "aa:bb:cc:dd:ee:ff") || !strings.Contains(view, "1500") {
+		t.Fatalf("detail view missing fields:\n%s", view)
+	}
+}
+
+func TestInterfaceDetailStaleNameRetriesCurrentInterface(t *testing.T) {
+	m := newTestModel(t, 100, 30)
+	m.iface = newIfaceState([]string{"lo", "eth0"}, "eth0")
+	m.over.iface = true
+
+	next, cmd := m.Update(ifaceDetailMsg{name: "lo", detail: &collector.InterfaceDetail{Name: "lo", Mtu: 65536}})
+	m = next.(Model)
+	if m.over.ifaceDetail != nil {
+		t.Fatal("stale interface detail must not be applied")
+	}
+	if cmd == nil {
+		t.Fatal("stale response should schedule a retry for the current interface")
+	}
+}
+
+func TestIfaceDetailToastIsActionable(t *testing.T) {
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{errors.New("interface \"eth0\" not found"), "press i to switch"},
+		{errors.New("permission denied"), "insufficient permissions"},
+		{errors.New("not supported"), "not supported on this platform"},
+		{errors.New("boom"), "details unavailable"},
+	}
+	for _, tc := range cases {
+		if got := ifaceDetailToast("eth0", tc.err); !strings.Contains(got, tc.want) {
+			t.Errorf("ifaceDetailToast(%v) = %q, want substring %q", tc.err, got, tc.want)
+		}
+	}
+}
+
+func TestInterfaceDetailLoadingState(t *testing.T) {
+	m := newTestModel(t, 100, 30)
+	m.over.iface = true
+	m.over.ifaceDetail = nil
+
+	view := m.View()
+	if !strings.Contains(view, "loading interface details") {
+		t.Fatalf("expected loading state, got:\n%s", view)
+	}
+	if strings.Contains(view, "keyboard shortcuts") {
+		t.Fatalf("loading state fell back to help overlay:\n%s", view)
+	}
+}
+
+func TestSampleErrorToastNamesMissingInterface(t *testing.T) {
+	m := newTestModel(t, 80, 24)
+	next, _ := m.Update(sampleMsg{Sample: sampler.Sample{Err: errors.New("collector: interface \"wlan0\" not found")}})
+	m = next.(Model)
+	if !strings.Contains(m.over.toast, "wlan0") || !strings.Contains(m.over.toast, "press i") {
+		t.Fatalf("toast = %q, want interface name and action", m.over.toast)
+	}
+}
+
 func TestFailedPingIsReportedAsTimeout(t *testing.T) {
 	m := newTestModel(t, 80, 24)
 	m.cfg.Latency.Enabled = true
@@ -547,5 +690,47 @@ func TestProcessOverlayScrollsWithJK(t *testing.T) {
 	m = next.(Model)
 	if m.over.procScroll != 0 {
 		t.Fatalf("k did not scroll back: %d", m.over.procScroll)
+	}
+}
+
+func TestProcessesErrorKeepsStaleRowsAndOffersRetry(t *testing.T) {
+	m := newTestModel(t, 100, 30)
+	m.keys = DefaultKeyMap()
+	m.over.processes = true
+	m.procs = []processes.Info{{PID: 42, Name: "curl", Connections: 3}}
+
+	next, _ := m.Update(processesMsg{err: errors.New("permission denied")})
+	m = next.(Model)
+	if m.over.procErr == nil {
+		t.Fatal("expected process error to be stored")
+	}
+	view := m.View()
+	if !strings.Contains(view, "refresh failed") || !strings.Contains(view, "curl") {
+		t.Fatalf("stale rows or warning missing:\n%s", view)
+	}
+
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+	m = next.(Model)
+	if m.over.procErr != nil {
+		t.Fatal("r should clear the visible error before retrying")
+	}
+	if cmd == nil {
+		t.Fatal("r should schedule a process refresh")
+	}
+}
+
+func TestProcessesErrorWithoutRowsIsActionable(t *testing.T) {
+	m := newTestModel(t, 100, 30)
+	m.over.processes = true
+	m.procs = nil
+
+	next, _ := m.Update(processesMsg{err: errors.New("permission denied")})
+	m = next.(Model)
+	view := m.View()
+	if !strings.Contains(view, "failed to read network processes") {
+		t.Fatalf("missing process failure state:\n%s", view)
+	}
+	if !strings.Contains(view, "insufficient permissions") {
+		t.Fatalf("process error is not actionable:\n%s", view)
 	}
 }

@@ -1,3 +1,52 @@
+## [0.4.4] - 2026-12-06
+
+reliability and polish release focused on connection inspection, interface
+changes, graph scaling, main-screen polish, and honest failure states.
+
+### added
+- open ports overlay now cycles sort order with `s` (port, process, protocol)
+  and shows the active sort above the list.
+- open ports filtering ANDs whitespace-separated terms, so `tcp nginx` or
+  `8080 nginx` narrow without retyping.
+- interface details show a loading state; failures close the overlay and raise
+  an actionable toast instead of failing silently. `r` reloads while open.
+- network processes overlay reports collection failures and supports `r` to
+  reload while keeping previously loaded rows visible.
+- `make install` and `make uninstall` install/remove the current build
+  cleanly: Go's bin directory by default, with `PREFIX` (and `DESTDIR`)
+  overrides for system or packaging installs.
+
+### changed
+- interface lists refresh at startup, on `i` / `I`, and after switching, so
+  hot-plugged links appear without restarting flow. A missing selected
+  interface cycles from the first available link instead of skipping it.
+- transient sampling failures name the affected interface and suggest pressing
+  `i`, replacing the generic "interface read failed" toast.
+- graph scaling isolates a lone outlier spike so the rest of the visible
+  window stays readable; sustained bursts still scale to the peak.
+- the hero screen uses a quiet split header (wordmark left, interface and
+  latency right) and a cleaner summary rail (today totals left, top talker
+  right). ping stays in the header instead of being repeated below.
+- waveform shading spans the full theme gradient with a gentle readability
+  floor, so low traffic stays visible while crests reach the bright end of
+  the palette.
+- content width now stays inside narrow terminals instead of clamping to a
+  width wider than the screen.
+- dependencies in `go.mod` are on their latest available releases. The minimum
+  Go version is now 1.26.0, and CI pins golangci-lint 2.15.0, GoReleaser
+  2.20.4, and the current action releases.
+- Dependabot uses the existing `type: dependencies` label and groups its
+  weekly update PRs so label application and CI runs stay clean.
+
+### fixed
+- a regression test now pins graph history across terminal resizes so future
+  layout changes cannot silently reset the sample window.
+- the release configuration uses the supported `archives.formats` keys, and the
+  release workflow fails early with an actionable message when the Homebrew tap
+  token is missing.
+- `docs/releasing.md` records verified v0.4.3 release/Homebrew/AUR status and
+  the manual AUR checksum workflow.
+
 ## [0.4.3] - 2026-12-05
 
 open ports viewer, reliability improvements, and release readiness.

@@ -60,6 +60,21 @@ func TestWindowCycling(t *testing.T) {
 	}
 }
 
+func TestGraphLUTAxisStaysReadable(t *testing.T) {
+	defer theme.SetTheme("atelier")
+	theme.SetTheme("atelier")
+	lut := buildThemeLUT(true)
+	lo, hi := lut.Sample(0), lut.Sample(1)
+	loSum := int(lo.R) + int(lo.G) + int(lo.B)
+	hiSum := int(hi.R) + int(hi.G) + int(hi.B)
+	if loSum < 250 {
+		t.Fatalf("axis color %v is too dark to read", lo)
+	}
+	if hiSum <= loSum {
+		t.Errorf("crest %v is not brighter than axis %v", hi, lo)
+	}
+}
+
 func TestLiveGlowStaysBelowTheBrightestStep(t *testing.T) {
 	c := render.NewCanvas(4, 1)
 	c.Set(4, 0)
@@ -160,6 +175,60 @@ func TestGraphScaleFloorForIdle(t *testing.T) {
 	}
 	if got := normVal(300, ceil, scaleExponent(0)); got > 0.11 {
 		t.Errorf("idle noise should stay near the axis, got %.3f", got)
+	}
+}
+
+// TestGraphScaleIsolatesLoneSpike: one 100x sample must not flatten the rest
+// of the visible window. The spike is allowed to clip at the top.
+func TestGraphScaleIsolatesLoneSpike(t *testing.T) {
+	samples := make([]float64, 200)
+	for i := range samples {
+		samples[i] = 70_000 + float64(i%17)*500
+	}
+	samples[100] = 8_000_000
+
+	ceil := graphScale(samples, 70_000)
+	if ceil > 300_000 {
+		t.Fatalf("lone spike raised ceiling to %v, want body-scale", ceil)
+	}
+	for _, v := range samples {
+		if v >= 1_000_000 {
+			continue
+		}
+		if got := normVal(v, ceil, scaleExponent(0)); got >= 0.999 {
+			t.Fatalf("body value %v clips against ceiling %v", v, ceil)
+		}
+	}
+}
+
+// TestGraphScaleTracksSustainedBurst: when many samples are high, the burst
+// is real traffic and the ceiling must cover it instead of treating it as an
+// outlier.
+func TestGraphScaleTracksSustainedBurst(t *testing.T) {
+	samples := make([]float64, 200)
+	for i := range samples {
+		samples[i] = 70_000
+	}
+	for i := 160; i < 200; i++ {
+		samples[i] = 7_000_000
+	}
+
+	ceil := graphScale(samples, 7_000_000)
+	if ceil < 7_000_000 {
+		t.Fatalf("sustained burst clipped: ceiling %v, peak 7000000", ceil)
+	}
+}
+
+// TestGraphScaleLiveSpikeDoesNotFlattenHistory: the current animated sample
+// is spike-sized but the window is calm; scale to the window body.
+func TestGraphScaleLiveSpikeDoesNotFlattenHistory(t *testing.T) {
+	samples := make([]float64, 200)
+	for i := range samples {
+		samples[i] = 80_000 + float64(i%11)*300
+	}
+	ceil := graphScale(samples, 12_000_000)
+	if ceil > 200_000 {
+		t.Fatalf("live spike raised ceiling to %v, want body-scale", ceil)
 	}
 }
 

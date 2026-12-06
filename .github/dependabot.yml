@@ -8,19 +8,29 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    open-pull-requests-limit: 5
     labels:
-      - dependencies
+      - "type: dependencies"
     commit-message:
       prefix: chore
       include: scope
+    groups:
+      go-modules:
+        patterns:
+          - "*"
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
       day: monday
+    open-pull-requests-limit: 5
     labels:
-      - dependencies
+      - "type: dependencies"
     commit-message:
       prefix: chore
       include: scope
+    groups:
+      github-actions:
+        patterns:
+          - "*"

@@ -38,7 +38,10 @@ type sampleMsg struct {
 // handler re-arms exactly one wait for the current generation.
 type sampleRestartMsg struct{ gen uint64 }
 
-type processesMsg []processes.Info
+type processesMsg struct {
+	list []processes.Info
+	err  error
+}
 
 type portsLoadedMsg struct {
 	gen    uint64
@@ -56,8 +59,14 @@ type pingMsg struct {
 }
 
 type ifaceDetailMsg struct {
+	name   string
 	detail *collector.InterfaceDetail
 	err    error
+}
+
+type ifaceListMsg struct {
+	all []string
+	err error
 }
 
 // appVersion is set from the main package via SetVersion so the UI can
@@ -142,11 +151,13 @@ type overlayState struct {
 	settings       bool
 	settingsIdx    int
 	procScroll     int
+	procErr        error
 	ifaceScroll    int
 	ports          bool
 	portsScroll    int
 	portsFilter    string
 	portsFiltering bool
+	portsSort      ports.SortMode
 	portsResult    ports.Result
 	portsErr       error
 	portsLoading   bool
@@ -167,7 +178,7 @@ type ifaceState struct {
 }
 
 func newIfaceState(all []string, name string) ifaceState {
-	idx := 0
+	idx := -1
 	for i, iface := range all {
 		if iface == name {
 			idx = i
@@ -177,11 +188,30 @@ func newIfaceState(all []string, name string) ifaceState {
 	return ifaceState{all: all, idx: idx, name: name}
 }
 
+// setList replaces the known interface list, preserving the current selection
+// when it still exists. When the selected interface vanished (hot-unplug), idx
+// becomes -1 so the next cycle starts at the first available interface instead
+// of skipping it.
+func (s *ifaceState) setList(all []string) {
+	if len(all) == 0 {
+		return
+	}
+	s.all = all
+	s.idx = -1
+	for i, iface := range all {
+		if iface == s.name {
+			s.idx = i
+			return
+		}
+	}
+}
+
 // setCurrent records the interface the sampler actually measured. "auto"
 // resolves to a concrete name on the first sample; keep the cycle index in
 // step with it so pressing i never skips the current interface.
 func (s *ifaceState) setCurrent(name string) {
 	s.name = name
+	s.idx = -1
 	for i, iface := range s.all {
 		if iface == name {
 			s.idx = i
@@ -322,7 +352,7 @@ func New(
 }
 
 func (m Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{waitForSample(m.smp.Out, m.samplerDone, m.samplerGen), tick(), refreshProcesses()}
+	cmds := []tea.Cmd{waitForSample(m.smp.Out, m.samplerDone, m.samplerGen), tick(), refreshProcesses(), refreshInterfaces()}
 	if m.pingTarget() != "" {
 		// quickPing's result re-arms pingTick. Scheduling both here would start
 		// two recurring chains and double the probe rate.
@@ -387,15 +417,38 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tick()
 
 	case ifaceDetailMsg:
+		if msg.name != "" && msg.name != m.iface.name {
+			// "auto" resolves to a concrete name once sampling starts. If the
+			// user opened details during that window, retry for the resolved
+			// interface instead of leaving the loading state forever.
+			if m.over.iface && m.iface.name != "" && m.iface.name != "auto" {
+				return m, refreshIfaceDetails(m.iface.name)
+			}
+			return m, nil
+		}
 		if msg.err != nil {
+			// Close cleanly instead of leaving a loading-state overlay, but
+			// tell the user why. Pressing I retries for the current interface.
 			m.over.iface = false
+			m.over.ifaceDetail = nil
+			m.over.toast = ifaceDetailToast(msg.name, msg.err)
+			m.over.toastAt = time.Now()
 		} else {
 			m.over.ifaceDetail = msg.detail
 		}
 		return m, nil
 
+	case ifaceListMsg:
+		if msg.err == nil {
+			m.iface.setList(msg.all)
+		}
+		return m, nil
+
 	case processesMsg:
-		m.procs = msg
+		m.over.procErr = msg.err
+		if msg.err == nil {
+			m.procs = msg.list
+		}
 		return m, nil
 
 	case portsLoadedMsg:
@@ -442,7 +495,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.Err != nil {
 			m.err = msg.Err
-			m.over.toast = "interface read failed; retrying"
+			m.over.toast = sampleErrorToast(m.iface.name, msg.Err)
 			m.over.toastAt = time.Now()
 			return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
 		}
@@ -633,6 +686,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case msg.String() == "/":
 			m.over.portsFiltering = true
 			return m, nil
+		case msg.String() == "s":
+			m.over.portsSort = m.over.portsSort.Next()
+			m.over.portsScroll = 0
+			return m, nil
 		case key.Matches(msg, m.keys.Reset):
 			if !m.over.portsInFlight {
 				return m, m.startPortsRefresh()
@@ -674,6 +731,11 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.over.ifaceScroll++
 			}
 			return m, nil
+		case m.over.processes && msg.String() == "r":
+			m.over.procErr = nil
+			return m, refreshProcesses()
+		case m.over.iface && msg.String() == "r":
+			return m, refreshIfaceDetails(m.iface.name)
 		default:
 			return m, nil
 		}
@@ -728,6 +790,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if !m.over.processes {
 			m.over.processes = true
 			m.over.procScroll = 0
+			m.over.procErr = nil
 			m.over.help = false
 			return m, refreshProcesses()
 		}
@@ -777,12 +840,14 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.InterfaceInfo):
 		m.over.iface = true
 		m.over.ifaceScroll = 0
-		return m, refreshIfaceDetails(m.iface.name)
+		m.over.ifaceDetail = nil
+		return m, tea.Batch(refreshIfaceDetails(m.iface.name), refreshInterfaces())
 
 	case key.Matches(msg, m.keys.Interface):
+		m.over.ifaceDetail = nil
 		if len(m.iface.all) <= 1 {
 			m.over.iface = true
-			return m, refreshIfaceDetails(m.iface.name)
+			return m, tea.Batch(refreshIfaceDetails(m.iface.name), refreshInterfaces())
 		}
 		m.iface.idx = (m.iface.idx + 1) % len(m.iface.all)
 		newIface := m.iface.all[m.iface.idx]
@@ -794,7 +859,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.downHist = history.New(m.downHist.Cap())
 		m.upHist = history.New(m.upHist.Cap())
 		m.restartSampler(newIface)
-		return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
+		return m, tea.Batch(
+			waitForSample(m.smp.Out, m.samplerDone, m.samplerGen),
+			refreshInterfaces(),
+		)
 
 	case key.Matches(msg, m.keys.Bits):
 		m.bitsMode = !m.bitsMode
@@ -1175,13 +1243,7 @@ func (m Model) WithWindow(w string) Model {
 func refreshProcesses() tea.Cmd {
 	return func() tea.Msg {
 		list, err := processes.List()
-		if err != nil {
-			return processesMsg(nil)
-		}
-		if list == nil {
-			return processesMsg(nil)
-		}
-		return processesMsg(list)
+		return processesMsg{list: list, err: err}
 	}
 }
 
@@ -1189,9 +1251,18 @@ func refreshIfaceDetails(ifaceName string) tea.Cmd {
 	return func() tea.Msg {
 		detail, err := collector.InterfaceDetails(ifaceName)
 		if err != nil {
-			return ifaceDetailMsg{err: err}
+			return ifaceDetailMsg{name: ifaceName, err: err}
 		}
-		return ifaceDetailMsg{detail: detail}
+		return ifaceDetailMsg{name: ifaceName, detail: detail}
+	}
+}
+
+// refreshInterfaces re-enumerates interfaces so hot-plugged or removed links
+// appear on the next cycle instead of keeping the startup list forever.
+func refreshInterfaces() tea.Cmd {
+	return func() tea.Msg {
+		all, err := collector.Interfaces()
+		return ifaceListMsg{all: all, err: err}
 	}
 }
 
@@ -1240,4 +1311,41 @@ func loadTracker(enabled bool) *history.Tracker {
 		_ = t.Load()
 	}
 	return t
+}
+
+// sampleErrorToast keeps transient sampling failures visible without dumping a
+// long internal error into the header.
+func sampleErrorToast(iface string, err error) string {
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "not found"), strings.Contains(msg, "no such"):
+		if iface != "" {
+			return iface + " not found; press i to switch"
+		}
+		return "interface not found; press i to switch"
+	case strings.Contains(msg, "permission"), strings.Contains(msg, "access denied"),
+		strings.Contains(msg, "operation not permitted"):
+		return "permission denied reading interface; retrying"
+	default:
+		return "interface read failed; retrying"
+	}
+}
+
+// ifaceDetailToast turns a failed detail load into a short, actionable toast.
+func ifaceDetailToast(iface string, err error) string {
+	msg := strings.ToLower(err.Error())
+	label := iface
+	if label == "" {
+		label = "interface"
+	}
+	switch {
+	case strings.Contains(msg, "not found"), strings.Contains(msg, "no such"):
+		return label + " details unavailable: interface not found; press i to switch"
+	case strings.Contains(msg, "permission"), strings.Contains(msg, "access denied"),
+		strings.Contains(msg, "operation not permitted"):
+		return "insufficient permissions to read " + label + " details"
+	case strings.Contains(msg, "not supported"), strings.Contains(msg, "not implemented"):
+		return "interface details are not supported on this platform"
+	}
+	return label + " details unavailable"
 }

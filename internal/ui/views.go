@@ -152,17 +152,26 @@ func spread(left, right string, width int) string {
 	return left + strings.Repeat(" ", gap) + right
 }
 
+// versionLabel renders the build version without a redundant leading v.
+func versionLabel() string {
+	v := strings.TrimPrefix(appVersion, "v")
+	if v == "" || v == "dev" {
+		return "dev"
+	}
+	return "v" + v
+}
+
 // TitleRow is used by compact/mini/tiny modes.
 func TitleRow(_ float64) string {
 	name := theme.Title().Render("flow")
-	version := theme.Dim().Render("v" + strings.TrimPrefix(appVersion, "v"))
+	version := theme.Dim().Render(versionLabel())
 	return name + "  " + version
 }
 
 // ─── graph rendering ─────────────────────────────────────────────────────────
 
-// renderColoredGraph renders a Braille area graph with a top-to-bottom intensity
-// gradient, brightening toward the top.
+// renderColoredGraph renders a Braille area graph with a top-to-bottom
+// gradient, brightening toward the crest.
 func renderColoredGraph(samples []float64, width, height int, maxVal float64, frac float64, download bool) string {
 	if len(samples) == 0 || width <= 0 || height <= 0 {
 		return ""
@@ -174,20 +183,12 @@ func renderColoredGraph(samples []float64, width, height int, maxVal float64, fr
 	}
 
 	colored := make([]string, len(lines))
-	speedRatio := 0.0
-	if len(samples) > 0 && maxVal > 0 {
-		speedRatio = theme.SpeedRatio(samples[len(samples)-1], maxVal)
-	}
 	for i, line := range lines {
-		rowPos := float64(i) / float64(len(lines))
-		intensity := (0.55 + 0.45*speedRatio) * (1.0 - rowPos*0.45)
-		var style lipgloss.Style
-		if download {
-			style = theme.DownloadColor(intensity)
-		} else {
-			style = theme.UploadColor(intensity)
+		rowPos := 0.0
+		if len(lines) > 1 {
+			rowPos = float64(i) / float64(len(lines)-1)
 		}
-		colored[i] = style.Render(line)
+		colored[i] = graphRowStyle(download, 1-rowPos).Render(line)
 	}
 	return strings.Join(colored, "\n")
 }
@@ -592,11 +593,22 @@ func renderHelp(m Model) string {
 }
 
 func renderIfaceDetails(m Model) string {
-	if m.over.ifaceDetail == nil {
-		return renderHelp(m)
+	w, h := m.width, m.height
+	if w <= 0 {
+		w = 80
 	}
-	d := m.over.ifaceDetail
-	title := theme.Title().Bold(true).Render(d.Name) + "  " + theme.Dim().Render("interface")
+	if h <= 0 {
+		h = 24
+	}
+
+	name := m.iface.name
+	if d := m.over.ifaceDetail; d != nil && d.Name != "" {
+		name = d.Name
+	}
+	if name == "" {
+		name = "interface"
+	}
+	title := theme.Title().Bold(true).Render(name) + "  " + theme.Dim().Render("interface")
 	var rows []string
 	if !m.hideChrome {
 		rows = append(rows, "", "  "+title, "  "+theme.Dim().Render("interface details"), "")
@@ -607,30 +619,29 @@ func renderIfaceDetails(m Model) string {
 	addDetail := func(label, value string) {
 		detail = append(detail, "  "+labelStyle.Render(label)+"  "+theme.Soft().Render(value))
 	}
-	if d.HardwareAddr != "" && d.HardwareAddr != "00:00:00:00:00:00" {
-		addDetail("hardware", d.HardwareAddr)
-	}
-	for _, addr := range d.Addrs {
-		addDetail("address", addr)
-	}
-	// Semantic Good/Bad for link state
-	linkStyle := theme.GoodStyle()
-	linkText := "up"
-	if !d.IsUp {
-		linkStyle = theme.BadStyle()
-		linkText = "down"
-	}
-	addDetail("link", linkStyle.Render(linkText))
-	if d.Mtu > 0 {
-		addDetail("mtu", theme.Soft().Render(fmt.Sprintf("%d", d.Mtu)))
-	}
 
-	w, h := m.width, m.height
-	if w <= 0 {
-		w = 80
-	}
-	if h <= 0 {
-		h = 24
+	if m.over.ifaceDetail == nil {
+		spin := portsSpinnerFrame(m.noAnim)
+		detail = append(detail, "  "+theme.DownStyle().Render(spin)+" "+theme.Dim().Render("loading interface details..."))
+	} else {
+		d := m.over.ifaceDetail
+		if d.HardwareAddr != "" && d.HardwareAddr != "00:00:00:00:00:00" {
+			addDetail("hardware", d.HardwareAddr)
+		}
+		for _, addr := range d.Addrs {
+			addDetail("address", addr)
+		}
+		// Semantic Good/Bad for link state
+		linkStyle := theme.GoodStyle()
+		linkText := "up"
+		if !d.IsUp {
+			linkStyle = theme.BadStyle()
+			linkText = "down"
+		}
+		addDetail("link", linkStyle.Render(linkText))
+		if d.Mtu > 0 {
+			addDetail("mtu", theme.Soft().Render(fmt.Sprintf("%d", d.Mtu)))
+		}
 	}
 
 	// Window the detail rows so j/k can scroll long interface listings.
@@ -664,7 +675,7 @@ func renderIfaceDetails(m Model) string {
 		if start > 0 || start+visible < len(detail) {
 			more = " · j/k scroll"
 		}
-		rows = append(rows, "", "  "+theme.Dim().Render("esc  close"+more), "")
+		rows = append(rows, "", "  "+theme.Dim().Render("esc close · r reload"+more), "")
 	}
 
 	return centerFrame(overlayBox(rows, lipgloss.Color(theme.GetBorderColor()), w, h), w, h)
@@ -682,11 +693,17 @@ func renderProcesses(m Model) string {
 
 	title := theme.Title().Bold(true).Render("network") + "  " + theme.Dim().Render("active processes")
 	var rows []string
+	status := theme.Dim().Render("live socket activity")
+	if m.over.procErr != nil && len(m.procs) > 0 {
+		status += "  " + theme.BadStyle().Render("refresh failed")
+	}
 	if !m.hideChrome {
-		rows = append(rows, "", "  "+title, "  "+theme.Dim().Render("live socket activity"), "")
+		rows = append(rows, "", "  "+title, "  "+status, "")
 	}
 
-	if len(m.procs) == 0 {
+	if m.over.procErr != nil && len(m.procs) == 0 {
+		rows = append(rows, "  "+theme.BadStyle().Render("failed to read network processes: "+processErrorText(m.over.procErr)))
+	} else if len(m.procs) == 0 {
 		rows = append(rows, "  "+theme.Muted().Render("no network processes detected"))
 	} else {
 		maxRows := h - 10
@@ -738,10 +755,27 @@ func renderProcesses(m Model) string {
 		if m.over.procScroll > 0 || m.over.procScroll+max(1, h-10) < len(m.procs) {
 			more = " · j/k scroll"
 		}
-		rows = append(rows, "", "  "+theme.Dim().Render("esc  close"+more), "")
+		rows = append(rows, "", "  "+theme.Dim().Render("esc close · r reload"+more), "")
 	}
 
 	return centerFrame(overlayBox(rows, lipgloss.Color(theme.GetBorderColor()), w, h), w, h)
+}
+
+// processErrorText turns process inspection failures into a next step.
+func processErrorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "permission"), strings.Contains(msg, "access denied"),
+		strings.Contains(msg, "operation not permitted"):
+		return "insufficient permissions; try running with elevated privileges"
+	case strings.Contains(msg, "not supported"), strings.Contains(msg, "not implemented"),
+		strings.Contains(msg, "unsupported"):
+		return "process inspection is not supported on this platform"
+	}
+	return err.Error()
 }
 
 func renderThemes(m Model) string {
@@ -945,7 +979,7 @@ func dashboardContentLines(m Model, mode ViewMode) []string {
 		contentW = min(termW-HorizontalMargin, heroMaxWidth)
 	}
 	if contentW < 40 {
-		contentW = max(termW-2, 40)
+		contentW = max(termW-2, 20)
 	}
 
 	// Hero uses big digits + mirrored waveform; mini uses the same mirrored

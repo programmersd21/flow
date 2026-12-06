@@ -1,11 +1,11 @@
 # Contributing to flow
 
-flow 0.4.2 is implemented in Go. Keep changes focused and preserve the existing
+flow 0.4.4 is implemented in Go. Keep changes focused and preserve the existing
 sampling, CLI, configuration, and terminal compatibility contracts.
 
 ## Setup
 
-Requires Go 1.24+ and git.
+Requires Go 1.26+ and git.
 
 ```sh
 git clone https://github.com/programmersd21/flow
@@ -22,7 +22,7 @@ CLI. `make cross` checks the six CGO-free release targets.
 
 ## Versioning and releases
 
-`VERSION` is the release version source and currently contains `0.4.2`. Update
+`VERSION` is the release version source and currently contains `0.4.4`. Update
 the changelog and version together for a new release. The GitHub Release
 workflow validates the version, creates its tag, and publishes GoReleaser
 artifacts.

@@ -20,31 +20,60 @@ func portsSpinnerFrame(noAnim bool) string {
 	return brailleSpinner[idx]
 }
 
-// filterPorts returns entries matching query (case-insensitive) against
-// protocol, IP version, local IP, port, state, scope, process name, or PID.
+// filterPorts returns entries matching every whitespace-separated term
+// (case-insensitive) against protocol, IP version, local IP, port, state,
+// scope, process name, or PID. Multiple terms are ANDed, so "tcp nginx"
+// narrows to nginx's TCP sockets.
 func filterPorts(entries []ports.Entry, query string) []ports.Entry {
-	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
+	terms := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
+	if len(terms) == 0 {
 		return entries
 	}
 	var out []ports.Entry
 	for _, e := range entries {
-		portStr := fmt.Sprintf("%d", e.LocalPort)
-		pidStr := ""
-		if e.PID > 0 {
-			pidStr = fmt.Sprintf("%d", e.PID)
-		}
-		if strings.Contains(strings.ToLower(string(e.Protocol)), q) ||
-			strings.Contains(strings.ToLower(string(e.IPVersion)), q) ||
-			strings.Contains(strings.ToLower(e.LocalIP), q) ||
-			strings.Contains(portStr, q) ||
-			strings.Contains(strings.ToLower(e.State), q) ||
-			strings.Contains(strings.ToLower(string(e.Scope)), q) ||
-			strings.Contains(strings.ToLower(e.ProcessName), q) ||
-			(pidStr != "" && strings.Contains(pidStr, q)) {
+		if matchesPortTerms(e, terms) {
 			out = append(out, e)
 		}
 	}
+	return out
+}
+
+func matchesPortTerms(e ports.Entry, terms []string) bool {
+	pidStr := ""
+	if e.PID > 0 {
+		pidStr = fmt.Sprintf("%d", e.PID)
+	}
+	fields := []string{
+		strings.ToLower(string(e.Protocol)),
+		strings.ToLower(string(e.IPVersion)),
+		strings.ToLower(e.LocalIP),
+		fmt.Sprintf("%d", e.LocalPort),
+		strings.ToLower(e.State),
+		strings.ToLower(string(e.Scope)),
+		strings.ToLower(e.ProcessName),
+	}
+	for _, term := range terms {
+		matched := pidStr != "" && strings.Contains(pidStr, term)
+		for _, field := range fields {
+			if matched {
+				break
+			}
+			matched = strings.Contains(field, term)
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
+}
+
+// sortedPorts filters, copies, and sorts so rendering never mutates the
+// collector result that the next refresh compares against.
+func sortedPorts(m Model) []ports.Entry {
+	list := filterPorts(m.over.portsResult.Entries, m.over.portsFilter)
+	out := make([]ports.Entry, len(list))
+	copy(out, list)
+	ports.SortEntriesBy(out, m.over.portsSort)
 	return out
 }
 
@@ -66,6 +95,12 @@ func renderPorts(m Model) string {
 		} else if !m.over.portsUpdatedAt.IsZero() {
 			status = theme.Dim().Render("updated " + m.over.portsUpdatedAt.Format("15:04:05"))
 		}
+		if m.over.portsErr != nil && len(m.over.portsResult.Entries) > 0 {
+			if status != "" {
+				status += "  "
+			}
+			status += theme.BadStyle().Render("refresh failed")
+		}
 		header := "  " + theme.Title().Bold(true).Render("open ports")
 		if status != "" {
 			header += "  " + status
@@ -78,7 +113,8 @@ func renderPorts(m Model) string {
 			}
 			rows = append(rows, "  "+theme.Dim().Render("/ ")+theme.Soft().Render(m.over.portsFilter+cursor))
 		} else {
-			rows = append(rows, "  "+theme.Dim().Render("listening tcp & bound udp sockets"))
+			rows = append(rows, "  "+theme.Dim().Render("listening tcp & bound udp sockets")+
+				"  "+theme.Dim().Render("sort: "+m.over.portsSort.String()))
 		}
 		rows = append(rows, "")
 	}
@@ -89,9 +125,9 @@ func renderPorts(m Model) string {
 		spin := portsSpinnerFrame(m.noAnim)
 		body = append(body, "  "+theme.DownStyle().Render(spin)+" "+theme.Dim().Render("loading open ports..."))
 	case m.over.portsErr != nil && len(m.over.portsResult.Entries) == 0:
-		body = append(body, "  "+theme.BadStyle().Render("failed to read open ports: "+m.over.portsErr.Error()))
+		body = append(body, "  "+theme.BadStyle().Render("failed to read open ports: "+ports.DescribeError(m.over.portsErr)))
 	default:
-		filtered := filterPorts(m.over.portsResult.Entries, m.over.portsFilter)
+		filtered := sortedPorts(m)
 		if len(filtered) == 0 {
 			msg := "no open ports found"
 			if strings.TrimSpace(m.over.portsFilter) != "" {
@@ -147,7 +183,11 @@ func renderPorts(m Model) string {
 		if start > 0 || start+visible < len(body) {
 			more = " · j/k scroll"
 		}
-		rows = append(rows, "", "  "+theme.Dim().Render("r refresh · / filter · esc close"+more), "")
+		sortHint := ""
+		if !m.over.portsFiltering {
+			sortHint = " · s sort"
+		}
+		rows = append(rows, "", "  "+theme.Dim().Render("r refresh · / filter"+sortHint+" · esc close"+more), "")
 	}
 
 	return centerFrame(overlayBox(rows, lipgloss.Color(theme.GetBorderColor()), w, h), w, h)

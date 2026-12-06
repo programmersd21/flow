@@ -1,6 +1,6 @@
 BINARY    := flow
 CMD       := ./cmd/flow
-VERSION   := $(shell tr -d '[:space:]' < VERSION 2>/dev/null || echo "0.4.2")
+VERSION   := $(shell tr -d '[:space:]' < VERSION 2>/dev/null || echo "0.0.0-dev")
 LDFLAGS   := -ldflags "-s -w -X main.version=$(VERSION)"
 GOFLAGS   :=
 
@@ -10,13 +10,34 @@ BINARY    := flow.exe
 MKDIR     := mkdir
 RMDIR     := -rmdir /s /q
 SEP       := \\
+CP        := copy /Y
+RMFILE    := del /f /q
 else
 MKDIR     := mkdir -p
 RMDIR     := -rm -rf
 SEP       := /
+CP        := cp -f
+RMFILE    := rm -f
 endif
 
 BUILDDIR  := bin
+
+# Install destination. Defaults to Go's bin directory so `make install`
+# needs no root. Override with PREFIX=/usr/local for a system install, or
+# pair PREFIX with DESTDIR for packaging (DESTDIR=/tmp/pkg PREFIX=/usr/local).
+GO_BIN_DIR := $(shell go env GOBIN 2>/dev/null)
+ifeq ($(GO_BIN_DIR),)
+ifeq ($(OS),Windows_NT)
+GO_BIN_DIR := $(shell go env GOPATH 2>/dev/null)$(SEP)bin
+else
+GO_BIN_DIR := $(firstword $(subst :, ,$(shell go env GOPATH 2>/dev/null)))/bin
+endif
+endif
+PREFIX ?=
+DEST_BIN_DIR := $(if $(PREFIX),$(PREFIX)$(SEP)bin,$(GO_BIN_DIR))
+DEST_BIN_DIR := $(DESTDIR)$(DEST_BIN_DIR)
+INSTALL_SRC := $(BUILDDIR)$(SEP)$(BINARY)
+INSTALL_DST := $(DEST_BIN_DIR)$(SEP)$(BINARY)
 
 # The linter must be on PATH for the strict quality gate. The version is
 # pinned so a new golangci-lint release cannot turn a green tree red
@@ -24,7 +45,7 @@ BUILDDIR  := bin
 LINT_VERSION := v2.1.6
 GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null || echo $(shell go env GOPATH)/bin/golangci-lint)
 
-.PHONY: all build install run test vet lint lint-optional tidy clean demo check dev-check bench cross fuzz smoke help
+.PHONY: all build install uninstall run test vet lint lint-optional tidy clean demo check dev-check bench cross fuzz smoke help
 
 all: build
 
@@ -35,24 +56,24 @@ $(BUILDDIR):
 build: $(BUILDDIR)
 	go build $(GOFLAGS) $(LDFLAGS) -o $(BUILDDIR)$(SEP)$(BINARY) $(CMD)
 
-## install: build and install to $GOBIN (or $GOPATH/bin)
-install:
-	go install $(GOFLAGS) $(LDFLAGS) $(CMD)
-	@BIN="$$(go env GOBIN)"; \
-	if [ -z "$$BIN" ]; then BIN="$$(go env GOPATH)/bin"; fi; \
-	echo "installed: $$BIN/$(BINARY)"; \
-	"$$BIN/$(BINARY)" --version; \
-	case ":$$PATH:" in \
-	  *"$$BIN"*) ;; \
-	  *) echo "WARNING: $$BIN is not on your PATH, so '$(BINARY)' will not be found."; \
-	     echo "  Add this to ~/.bashrc or ~/.zshrc, then restart your shell:"; \
-	     echo "    export PATH=\"\$$PATH:$$BIN\""; ;; \
-	esac; \
-	FOUND="$$(command -v $(BINARY) 2>/dev/null || true)"; \
-	if [ -n "$$FOUND" ] && [ "$$FOUND" != "$$BIN/$(BINARY)" ]; then \
-	  echo "WARNING: '$$FOUND' shadows the new binary (shell picks the first match on PATH)."; \
-	  echo "  Remove it or put $$BIN earlier on PATH to use the new build."; \
-	fi
+## install: build from source and install flow (override PREFIX=/usr/local)
+install: build
+ifeq ($(OS),Windows_NT)
+	@if not exist "$(DEST_BIN_DIR)" mkdir "$(DEST_BIN_DIR)"
+else
+	@mkdir -p "$(DEST_BIN_DIR)"
+endif
+	$(CP) "$(INSTALL_SRC)" "$(INSTALL_DST)"
+	@"$(INSTALL_DST)" --version
+	@echo "installed: $(INSTALL_DST)"
+
+## uninstall: remove the binary installed by make install
+uninstall:
+ifeq ($(OS),Windows_NT)
+	@if exist "$(INSTALL_DST)" ($(RMFILE) "$(INSTALL_DST)" & echo removed: $(INSTALL_DST)) else echo not installed: $(INSTALL_DST)
+else
+	@if [ -f "$(INSTALL_DST)" ]; then $(RMFILE) "$(INSTALL_DST)"; echo "removed: $(INSTALL_DST)"; else echo "not installed: $(INSTALL_DST)"; fi
+endif
 
 ## run: build and run
 run: build

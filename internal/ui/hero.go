@@ -187,17 +187,46 @@ func scaleModeName(mode int) string {
 //     waveform clipped to solid blocks and lost all shape. That looked like a
 //     rendering bug and was one.
 //
-// Peak*1.05 never clips visible data, and the sqrt compression in normVal
-// already gives a lone spike the visual dominance it deserves without hiding
-// the rest of the traffic.
-func graphScale(samples []float64, _ float64) float64 {
+// Peak*1.05 never clips visible data. sqrt compression alone still lets a
+// 100x one-sample spike flatten the rest of the window to a couple of
+// percent, so a clear outlier (peak more than 4x the body) scales to the body
+// instead; the spike clips at the top while normal traffic stays readable.
+// live is the current animated rate, included so a just-arrived sample gets
+// headroom even before it enters the smoothed history.
+func graphScale(samples []float64, live float64) float64 {
 	const absFloor = 10 * 1000 // 10 KB/s: noise must not fill the screen
-	peak := 0.0
+	peak := live
 	for _, v := range samples {
 		if v > peak {
 			peak = v
 		}
 	}
+	if peak <= 0 {
+		return absFloor
+	}
+
+	// Isolate a lone spike: count samples that sit in the body (below a
+	// quarter of the peak). If essentially the whole window is body, the peak
+	// is a transient and the y-axis should follow typical traffic.
+	bodyCut := peak / 4
+	bodyPeak := 0.0
+	bodyCount := 0
+	for _, v := range samples {
+		if v <= bodyCut {
+			bodyCount++
+			if v > bodyPeak {
+				bodyPeak = v
+			}
+		}
+	}
+	if len(samples) >= 16 && bodyCount*100 >= len(samples)*97 && bodyPeak > 0 {
+		ymax := bodyPeak * 1.35
+		if ymax < absFloor {
+			return absFloor
+		}
+		return ymax
+	}
+
 	ymax := peak * 1.05
 	if ymax < absFloor {
 		return absFloor
@@ -272,24 +301,49 @@ func idlePulseBrightness(now time.Time) float64 {
 	return 1.0 + 0.08*math.Sin(phase)
 }
 
-// buildThemeLUT builds a 32-step gradient LUT from the active theme.
+// graphShadeFloor keeps low-traffic rows readable. The rest of the ramp uses
+// the theme's full gradient, so the crest stays bright while a quiet graph
+// still has visible color at the axis.
+const graphShadeFloor = 0.10
+
+// graphGradientPos maps a row position (0 at the axis, 1 at the crest) into
+// the theme gradient. The floor is intentionally gentle: strong shading must
+// not turn low traffic into a black smear.
+func graphGradientPos(t float64) float64 {
+	t = math.Max(0, math.Min(1, t))
+	return graphShadeFloor + (1-graphShadeFloor)*t
+}
+
+// graphRowStyle paints one waveform band with the graph gradient.
+func graphRowStyle(download bool, t float64) lipgloss.Style {
+	pos := graphGradientPos(t)
+	if theme.UsesANSI() {
+		if download {
+			return theme.DownloadColor(pos)
+		}
+		return theme.UploadColor(pos)
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(theme.GradientHex(download, pos)))
+}
+
+// buildThemeLUT builds a 64-step gradient LUT from the active theme.
 //
 // ANSI themes yield a palette LUT: their colors are terminal palette indices,
 // which have no RGB representation. Feeding them through hexToRGBRender (as an
 // RGB LUT would) read every index as black, which painted the entire waveform
 // black on the `ansi` theme.
 func buildThemeLUT(download bool) *render.LUT {
-	const steps = 32
+	const steps = 64
 	if theme.UsesANSI() {
 		pal := make([]string, steps)
 		for i := range pal {
-			pal[i] = theme.GradientHex(download, float64(i)/float64(steps-1))
+			pal[i] = theme.GradientHex(download, graphGradientPos(float64(i)/float64(steps-1)))
 		}
 		return &render.LUT{Palette: pal}
 	}
 	table := make([]render.RGB, steps)
 	for i := range table {
-		table[i] = hexToRGBRender(theme.GradientHex(download, float64(i)/float64(steps-1)))
+		table[i] = hexToRGBRender(theme.GradientHex(download, graphGradientPos(float64(i)/float64(steps-1))))
 	}
 	return &render.LUT{Steps: table}
 }
@@ -489,11 +543,11 @@ func brightenNowColumn(c *render.Canvas, lut *render.LUT, inverted bool) {
 			if inverted {
 				frac = float64(cy) / float64(denom)
 			}
-			// Match the row band, then lift it slightly toward the newest
-			// sample. Never brighten the crest to the top of the LUT.
-			intensity := 0.2 + 0.68*frac + 0.10*fade
-			if intensity > 0.78 {
-				intensity = 0.78
+			// Lift the newest columns, tapering the lift out at the crest so
+			// the edge never blows past the brightest step.
+			intensity := frac + 0.12*fade*(1-frac)
+			if intensity > 0.985 {
+				intensity = 0.985
 			}
 			c.SetColor(cx, cy, lut.SampleColor(intensity))
 		}
@@ -653,75 +707,71 @@ func latencyStyle(ms float64) lipgloss.Style {
 	}
 }
 
-// renderHeroStats renders the stats row: today totals, ping, top talker.
+// renderHeroStats renders the summary rail: session totals on the left and
+// the busiest process on the right. Ping lives in the header, so it is not
+// repeated here.
 func renderHeroStats(m Model, width int) string {
-	sep := theme.TextDim().Render("  ·  ")
-	var parts []string
+	leftParts := []string{theme.TextDim().Render("today")}
+	var totals []string
 	if m.displayFilter != DisplayUpOnly {
-		parts = append(parts,
+		totals = append(totals,
 			theme.DownloadColor(0.6).Render("↓")+" "+
 				theme.Soft().Bold(true).Render(formatBytes(m.tracker.TodayDown)))
 	}
 	if m.displayFilter != DisplayDownOnly {
-		parts = append(parts,
+		totals = append(totals,
 			theme.UploadColor(0.6).Render("↑")+" "+
 				theme.Soft().Bold(true).Render(formatBytes(m.tracker.TodayUp)))
 	}
-	line := theme.TextDim().Render("today") + sep + strings.Join(parts, sep)
-
-	if label := pingInlineLabel(m); label != "" {
-		line += sep + label
+	left := strings.Join(leftParts, "  ")
+	if len(totals) > 0 {
+		left += "  " + strings.Join(totals, "   ")
 	}
 
+	right := ""
 	if len(m.procs) > 0 && width >= 72 {
 		top := m.procs[0]
 		name := top.Name
 		if p := strings.LastIndexByte(name, '/'); p >= 0 && p+1 < len(name) {
-			name = name[p+1:] // show the binary, not the full path
+			name = name[p+1:]
 		}
-		line += sep + theme.TextDim().Render("top") + " " + theme.Muted().Render(name) +
-			" " + theme.Soft().Render(fmt.Sprintf("%d", top.Connections)) +
-			theme.TextDim().Render(" conns")
+		budget := width - lipgloss.Width(left) - 18
+		if budget >= 6 {
+			right = theme.TextDim().Render("top") + " " +
+				theme.Muted().Render(truncate(name, budget)) + " " +
+				theme.Soft().Render(fmt.Sprintf("%d", top.Connections)) +
+				theme.TextDim().Render(" conns")
+		}
+	}
+
+	if right == "" {
+		if lipgloss.Width(left) > width {
+			return clipCols(left, width)
+		}
+		return left
+	}
+	line := spread(left, right, width)
+	if lipgloss.Width(line) > width {
+		return clipCols(line, width)
 	}
 	return line
 }
 
-// renderHeroHeader renders the header row with a status dot + iface + paused badge.
-// renderHeroHeader renders one centered identity line:
-//
-//	flow v0.3.2 · wlan0 · 46ms
-//
-// Everything that identifies the session sits on one centered row joined by
-// dots. Splitting it into a left/right spread meant the title and the interface
-// drifted to opposite edges, which on a wide terminal put a large empty gulf
-// between them.
+// renderHeroHeader renders the top rail: the wordmark on the left, live
+// session context on the right. Lowercase labels and generous spacing keep it
+// quiet.
 func renderHeroHeader(m Model, width int) string {
-	sep := theme.TextDim().Render(" · ")
+	left := theme.Title().Render("flow") + " " + theme.Dim().Render(versionLabel())
 
-	parts := []string{TitleRow(m.rates.samplePulse)}
+	sep := theme.TextDim().Render("  ")
+	parts := make([]string, 0, 4)
 
 	// Link dot pulses with live traffic: dim at idle, accent when moving.
 	dotStyle := theme.TextDim()
 	if m.rates.animDown > 1000 || m.rates.animUp > 1000 {
 		dotStyle = theme.DownloadColor(0.5 + 0.5*m.rates.samplePulse)
 	}
-	parts = append(parts, dotStyle.Render("●")+theme.TextDim().Render(" ")+theme.Muted().Render(m.iface.name))
-
-	// Surface the display filter next to the interface. Without this, hiding a
-	// direction (the `d` key) made half the graph vanish with no explanation
-	// anywhere near the data.
-	switch m.displayFilter {
-	case DisplayDownOnly:
-		parts = append(parts, theme.DownloadColor(0.7).Render("↓ only"))
-	case DisplayUpOnly:
-		parts = append(parts, theme.UploadColor(0.7).Render("↑ only"))
-	}
-
-	if m.paused {
-		// A pill reads instantly; plain text gets lost in the chrome.
-		parts = append(parts, theme.UploadColor(0.8).Render("▮ ")+
-			theme.UploadColor(0.45).Render("paused"))
-	}
+	parts = append(parts, dotStyle.Render("●")+" "+theme.Muted().Render(m.iface.name))
 
 	switch {
 	case m.rates.pingFailed && m.pingTarget() != "":
@@ -733,16 +783,33 @@ func renderHeroHeader(m Model, width int) string {
 		parts = append(parts, theme.Dim().Render("measuring"))
 	}
 
-	line := strings.Join(parts, sep)
-
-	// Drop the trailing part if the terminal is too narrow.
-	for lipgloss.Width(line) > width && len(parts) > 1 {
-		parts = parts[:len(parts)-1]
-		line = strings.Join(parts, sep)
+	// Surface the display filter next to the interface. Without this, hiding a
+	// direction (the `d` key) made half the graph vanish with no explanation.
+	switch m.displayFilter {
+	case DisplayDownOnly:
+		parts = append(parts, theme.DownloadColor(0.7).Render("↓ only"))
+	case DisplayUpOnly:
+		parts = append(parts, theme.UploadColor(0.7).Render("↑ only"))
 	}
-	// No pre-padding here: centerFrame centers every content line once,
-	// downstream. Padding here as well would center twice and shift the
-	// header right of true center.
+
+	if m.paused {
+		parts = append(parts, theme.UploadColor(0.8).Render("▮ ")+
+			theme.UploadColor(0.45).Render("paused"))
+	}
+
+	right := strings.Join(parts, sep)
+	for len(parts) > 0 && lipgloss.Width(left)+2+lipgloss.Width(right) > width {
+		parts = parts[:len(parts)-1]
+		right = strings.Join(parts, sep)
+	}
+
+	line := left
+	if len(parts) > 0 {
+		line = spread(left, right, width)
+	}
+	if lipgloss.Width(line) > width {
+		return clipCols(line, width)
+	}
 	return line
 }
 
@@ -783,8 +850,8 @@ func miniContentLines(m Model, contentW, termH int) []string {
 
 	downSamples := render.Smooth(m.windowedSamples(m.downHist), m.cfg.Graph.Smoothing)
 	upSamples := render.Smooth(m.windowedSamples(m.upHist), m.cfg.Graph.Smoothing)
-	downCeil := graphScale(downSamples, maxf(m.rates.rollingMaxDown, m.rates.animDown))
-	upCeil := graphScale(upSamples, maxf(m.rates.rollingMaxUp, m.rates.animUp))
+	downCeil := graphScale(downSamples, m.rates.animDown)
+	upCeil := graphScale(upSamples, m.rates.animUp)
 	expo := scaleExponent(m.scaleMode)
 	now := time.Now()
 	if !m.nowOverride.IsZero() {
@@ -880,8 +947,8 @@ func heroContentLines(m Model, contentW, termW, termH int) []string {
 	// Display-side EMA smoothing (raw samples stay raw for peaks/JSON/totals).
 	downSamples = render.Smooth(downSamples, m.cfg.Graph.Smoothing)
 	upSamples = render.Smooth(upSamples, m.cfg.Graph.Smoothing)
-	downCeil := graphScale(downSamples, maxf(m.rates.rollingMaxDown, m.rates.animDown))
-	upCeil := graphScale(upSamples, maxf(m.rates.rollingMaxUp, m.rates.animUp))
+	downCeil := graphScale(downSamples, m.rates.animDown)
+	upCeil := graphScale(upSamples, m.rates.animUp)
 	expo := scaleExponent(m.scaleMode)
 	if launchT < 1.0 {
 		downSamples = scaleSamples(downSamples, launchT)

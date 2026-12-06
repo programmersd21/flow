@@ -11,11 +11,12 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/go-1.24.2-a6d189?style=for-the-badge&logo=go&logoColor=white&labelColor=334a45" alt="go 1.24.2">
+  <img src="https://img.shields.io/badge/go-1.26.0-a6d189?style=for-the-badge&logo=go&logoColor=white&labelColor=334a45" alt="go 1.26.0">
   <a href="https://github.com/programmersd21/flow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/programmersd21/flow/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=ci&color=69c49b&labelColor=334a45" alt="ci status"></a>
   <a href="https://github.com/programmersd21/flow/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/programmersd21/flow/release.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=release&color=5ebfd1&labelColor=334a45" alt="release workflow status"></a>
   <a href="https://github.com/programmersd21/flow/releases/latest"><img src="https://img.shields.io/github/v/release/programmersd21/flow?style=for-the-badge&logo=github&logoColor=white&labelColor=334a45&color=5ebfd1" alt="latest release"></a>
   <a href="https://github.com/programmersd21/flow/releases"><img src="https://img.shields.io/github/downloads/programmersd21/flow/total?style=for-the-badge&logo=github&logoColor=white&label=downloads&labelColor=334a45&color=69c49b" alt="github release downloads"></a>
+  <a href="https://github.com/programmersd21/homebrew-flow"><img src="https://img.shields.io/badge/homebrew-flow-a6d189?style=for-the-badge&logo=homebrew&logoColor=white&labelColor=334a45" alt="homebrew formula"></a>
   <a href="https://aur.archlinux.org/packages/flow-network-monitor-bin"><img src="https://img.shields.io/aur/version/flow-network-monitor-bin?style=for-the-badge&logo=archlinux&logoColor=white&labelColor=334a45&color=a6d189" alt="aur package version"></a>
   <img src="https://img.shields.io/badge/telemetry-none-5ebfd1?style=for-the-badge&logo=proton&logoColor=white&labelColor=334a45" alt="no telemetry">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/programmersd21/flow?style=for-the-badge&logo=opensourceinitiative&logoColor=white&labelColor=334a45&color=a6d189" alt="mit license"></a>
@@ -72,6 +73,8 @@ brew install programmersd21/flow/flow
 yay -S flow-network-monitor-bin
 ```
 
+the AUR package is community-maintained and may lag the latest release.
+
 **go**
 
 ```sh
@@ -107,10 +110,10 @@ tui. use `--json`, `--json-stream`, or `--format` for scripts.
 
 | capability | details |
 |:--|:--|
-| live traffic | mirrored download and upload waveform with braille, block, and ascii rendering |
-| rate display | stable, shaded digits with peak and daily transfer totals |
+| live traffic | mirrored download and upload waveform with braille, block, and ascii rendering; shaded graph gradient |
+| rate display | hero digits with peak rates, daily totals, and a top-talker summary rail |
 | layouts | hero, compact, mini, and tiny status-bar views |
-| network details | interface information, latency, active network processes, and open ports (listening TCP & bound UDP) |
+| network details | hot-plug aware interface switching, interface information, latency, active network processes, and sortable open ports (listening TCP & bound UDP) |
 | themes | 18 built-in palettes, custom TOML themes, and live preview |
 | resilient sampling | retries transient interface read failures without stopping the monitor |
 | output | json snapshots, json streams, custom format strings, and `.ansi` / `.txt` snapshots |
@@ -129,7 +132,7 @@ tui. use `--json`, `--json-stream`, or `--format` for scripts.
 | `t` | theme picker; use `j` / `k` to preview and `enter` to apply |
 | `i` / `I` | cycle interface / show interface details |
 | `n` | network processes |
-| `l` | open ports (listening tcp & bound udp, auto-refreshes every 5s; process names may require elevated permissions) |
+| `l` | open ports (listening tcp & bound udp, auto-refreshes every 5s; `/` filter, `s` sort, process names may require elevated permissions) |
 | `p` | pause or resume sampling |
 | `w` | change graph time window |
 | `d` | filter download and upload |
@@ -169,7 +172,7 @@ configure a custom `ping_target` / `[latency].targets`, or pass `--ping host`.
 
 ## build from source
 
-requires go 1.24.2 or later.
+requires go 1.26.0 or later.
 
 ```sh
 git clone https://github.com/programmersd21/flow.git
@@ -177,7 +180,10 @@ cd flow
 make build
 ```
 
-run the project checks with `make check`. see [contributing](CONTRIBUTING.md) before opening a pull request.
+install the current build into Go's bin directory with `make install`
+(add `PREFIX=/usr/local` for a system install), and remove it with
+`make uninstall`. run the project checks with `make check`. see
+[contributing](CONTRIBUTING.md) before opening a pull request.
 
 ## documentation
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -76,24 +77,13 @@ func runCLI(t *testing.T, timeout time.Duration, args ...string) result {
 	// The test process has no TTY, so UI modes must take the documented
 	// non-interactive path rather than blocking on a terminal.
 
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		t.Fatalf("stdout pipe: %v", err)
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		t.Fatalf("stderr pipe: %v", err)
-	}
+	var outBuf, errBuf bytes.Buffer
+	cmd.Stdout = &outBuf
+	cmd.Stderr = &errBuf
 
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("starting flow: %v", err)
 	}
-
-	var outBuf, errBuf strings.Builder
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); copyAll(&outBuf, stdout) }()
-	go func() { defer wg.Done(); copyAll(&errBuf, stderr) }()
 
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -108,22 +98,8 @@ func runCLI(t *testing.T, timeout time.Duration, args ...string) result {
 			exitCode = -1 // killed: expected for stream modes
 		}
 	}
-	wg.Wait()
 
 	return result{stdout: outBuf.String(), stderr: errBuf.String(), exitCode: exitCode}
-}
-
-func copyAll(dst *strings.Builder, src interface{ Read([]byte) (int, error) }) {
-	buf := make([]byte, 4096)
-	for {
-		n, err := src.Read(buf)
-		if n > 0 {
-			dst.Write(buf[:n])
-		}
-		if err != nil {
-			return
-		}
-	}
 }
 
 func exitCodeOf(err error) int {

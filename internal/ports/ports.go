@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	stdnet "net"
 	"sort"
@@ -171,25 +172,118 @@ func (SystemCollector) Collect(ctx context.Context) (Result, error) {
 	}, nil
 }
 
-// SortEntries sorts entries deterministically by port, protocol, IP version,
-// local IP, and PID.
+// SortMode selects how the open-ports list is ordered.
+type SortMode int
+
+const (
+	SortPort SortMode = iota
+	SortProcess
+	SortProtocol
+)
+
+// String returns the short label shown in the ports overlay.
+func (s SortMode) String() string {
+	switch s {
+	case SortProcess:
+		return "process"
+	case SortProtocol:
+		return "protocol"
+	default:
+		return "port"
+	}
+}
+
+// Next cycles port -> process -> protocol -> port.
+func (s SortMode) Next() SortMode {
+	switch s {
+	case SortPort:
+		return SortProcess
+	case SortProcess:
+		return SortProtocol
+	default:
+		return SortPort
+	}
+}
+
+// SortEntries sorts entries deterministically by port.
 func SortEntries(entries []Entry) {
-	sort.Slice(entries, func(i, j int) bool {
+	SortEntriesBy(entries, SortPort)
+}
+
+// SortEntriesBy sorts entries deterministically using the requested mode. All
+// modes fall back to the original port ordering so equal keys never reshuffle
+// between refreshes.
+func SortEntriesBy(entries []Entry, mode SortMode) {
+	sort.SliceStable(entries, func(i, j int) bool {
 		a, b := entries[i], entries[j]
-		if a.LocalPort != b.LocalPort {
-			return a.LocalPort < b.LocalPort
+		switch mode {
+		case SortProcess:
+			an, bn := strings.ToLower(a.ProcessName), strings.ToLower(b.ProcessName)
+			if an != bn {
+				if an == "" {
+					return false
+				}
+				if bn == "" {
+					return true
+				}
+				return an < bn
+			}
+			if a.PID != b.PID {
+				return a.PID < b.PID
+			}
+		case SortProtocol:
+			if a.Protocol != b.Protocol {
+				return a.Protocol < b.Protocol
+			}
 		}
-		if a.Protocol != b.Protocol {
-			return a.Protocol < b.Protocol
-		}
-		if a.IPVersion != b.IPVersion {
-			return a.IPVersion < b.IPVersion
-		}
-		if a.LocalIP != b.LocalIP {
-			return a.LocalIP < b.LocalIP
-		}
-		return a.PID < b.PID
+		return entryLess(a, b)
 	})
+}
+
+// entryLess is the stable tie-breaker shared by every sort mode.
+func entryLess(a, b Entry) bool {
+	if a.LocalPort != b.LocalPort {
+		return a.LocalPort < b.LocalPort
+	}
+	if a.Protocol != b.Protocol {
+		return a.Protocol < b.Protocol
+	}
+	if a.IPVersion != b.IPVersion {
+		return a.IPVersion < b.IPVersion
+	}
+	if a.LocalIP != b.LocalIP {
+		return a.LocalIP < b.LocalIP
+	}
+	return a.PID < b.PID
+}
+
+// DescribeError turns low-level socket collection failures into a short,
+// actionable message for the UI. The original error is kept in logs/tests via
+// the returned string when it is already useful.
+func DescribeError(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := strings.ToLower(err.Error())
+	if errors.Is(err, context.DeadlineExceeded) || strings.Contains(msg, "deadline exceeded") ||
+		strings.Contains(msg, "timed out") {
+		return "timed out while reading sockets; press r to retry"
+	}
+	switch {
+	case strings.Contains(msg, "permission"),
+		strings.Contains(msg, "access denied"),
+		strings.Contains(msg, "operation not permitted"),
+		strings.Contains(msg, "not authorized"):
+		return "insufficient permissions to read sockets; try running with elevated privileges"
+	case strings.Contains(msg, "not supported"),
+		strings.Contains(msg, "not implemented"),
+		strings.Contains(msg, "unsupported"):
+		return "socket inspection is not supported on this platform"
+	case strings.Contains(msg, "no such file"),
+		strings.Contains(msg, "cannot find"):
+		return "socket table is unavailable; press r to retry"
+	}
+	return err.Error()
 }
 
 func lookupProcessName(ctx context.Context, pid int32) string {

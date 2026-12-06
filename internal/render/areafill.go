@@ -73,9 +73,9 @@ func DrawAreaFill(c *Canvas, samples []float64, inverted bool) {
 	}
 }
 
-// ColorRows assigns per-row band colors: a uniform horizontal gradient from
-// the axis (dim) to the outer edge (bright). Every filled cell in the same
-// row shares one color, which keeps the waveform smooth — per-cell coloring
+// ColorRows assigns per-row band colors from the full LUT: the axis end is
+// the dimmest band, the crest the brightest. Every filled cell in the same row
+// shares one color, which keeps the waveform smooth — per-cell coloring
 // produced vertical striping artifacts.
 func ColorRows(c *Canvas, lut *LUT, inverted bool) {
 	if lut == nil || lut.Empty() || c.H <= 0 {
@@ -92,10 +92,7 @@ func ColorRows(c *Canvas, lut *LUT, inverted bool) {
 		} else {
 			frac = float64(cy) / float64(denom) // axis at top
 		}
-		// Keep the axis-adjacent band readable, not invisible. The outer
-		// crest is capped below the top of the LUT: a near-white rim on both
-		// halves competes with the data and blooms on bright terminals.
-		col := lut.SampleColor(0.2 + 0.68*frac)
+		col := lut.SampleColor(frac)
 		for cx := 0; cx < c.W; cx++ {
 			if c.Cell(cx, cy) != ' ' {
 				c.SetColor(cx, cy, col)
