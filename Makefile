@@ -53,7 +53,7 @@ INSTALL_DST := $(DEST_BIN_DIR)$(SEP)$(BINARY)
 # The linter must be on PATH for the strict quality gate. The version is
 # pinned so a new golangci-lint release cannot turn a green tree red
 # unexpectedly; override with `make lint GOLANGCI_LINT=...` if needed.
-LINT_VERSION := v2.1.6
+LINT_VERSION := v2.15.0
 GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null || echo $(shell go env GOPATH)/bin/golangci-lint)
 
 .PHONY: all build install uninstall run test vet lint lint-optional tidy clean demo check dev-check bench cross fuzz smoke help
@@ -141,6 +141,13 @@ lint:
 		echo "golangci-lint $(LINT_VERSION) not found on PATH."; \
 		echo "install it with: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(LINT_VERSION)"; \
 		echo "(or run the convenience target 'make dev-check', which skips linting)"; \
+		exit 1; \
+	fi
+	@ver="$$($(GOLANGCI_LINT) version 2>/dev/null | grep -oE 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -1)"; \
+	if [ "$$ver" != "$(LINT_VERSION)" ] && [ "v$$ver" != "$(LINT_VERSION)" ]; then \
+		echo "golangci-lint version mismatch: found $$ver, want $(LINT_VERSION)."; \
+		echo "install the pinned version with:"; \
+		echo "  go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(LINT_VERSION)"; \
 		exit 1; \
 	fi
 	$(GOLANGCI_LINT) run ./... --timeout=5m

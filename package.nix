@@ -10,8 +10,12 @@ buildGoModule rec {
 
   subPackages = [ "cmd/flow" ];
 
-  # CLI tests need a real network interface, which the Nix sandbox lacks.
-  doCheck = false;
+  # Run the unit suite in the sandbox; only the CLI tests that need a real
+  # network interface are skipped (see skipNetworkTest in cmd/flow/cli_test.go).
+  doCheck = true;
+  checkPhase = ''
+    FLOW_SKIP_NETWORK_TESTS=1 go test ./...
+  '';
 
   ldflags = [
     "-s"

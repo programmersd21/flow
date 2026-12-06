@@ -26,6 +26,16 @@ var (
 	buildErr  error
 )
 
+// skipNetworkTest skips CLI tests that need a real network interface. The Nix
+// sandbox exposes only loopback, so package.nix sets FLOW_SKIP_NETWORK_TESTS=1
+// and runs the rest of the suite there.
+func skipNetworkTest(t *testing.T) {
+	t.Helper()
+	if os.Getenv("FLOW_SKIP_NETWORK_TESTS") != "" {
+		t.Skip("skipping network-dependent CLI test (FLOW_SKIP_NETWORK_TESTS set)")
+	}
+}
+
 // buildBinary compiles flow once per test run.
 func buildBinary(t *testing.T) string {
 	t.Helper()
@@ -168,6 +178,7 @@ func TestCLIUnknownFlagFails(t *testing.T) {
 // ─── one-shot modes ──────────────────────────────────────────────────────────
 
 func TestCLIOnce(t *testing.T) {
+	skipNetworkTest(t)
 	got := runCLI(t, 20*time.Second, "--once")
 	if got.exitCode != 0 {
 		t.Fatalf("exit = %d, stderr: %s", got.exitCode, got.stderr)
@@ -181,6 +192,7 @@ func TestCLIOnce(t *testing.T) {
 }
 
 func TestCLITiny(t *testing.T) {
+	skipNetworkTest(t)
 	got := runCLI(t, 20*time.Second, "--tiny")
 	if got.exitCode != 0 {
 		t.Fatalf("exit = %d, stderr: %s", got.exitCode, got.stderr)
@@ -192,6 +204,7 @@ func TestCLITiny(t *testing.T) {
 }
 
 func TestCLINonTTYDefaultsToTiny(t *testing.T) {
+	skipNetworkTest(t)
 	// No TTY and no output flag: must not block on the TUI.
 	got := runCLI(t, 20*time.Second)
 
@@ -225,6 +238,7 @@ func TestCLINonTTYDefaultsToTiny(t *testing.T) {
 }
 
 func TestCLIBitsAffectsUnits(t *testing.T) {
+	skipNetworkTest(t)
 	plain := runCLI(t, 20*time.Second, "--tiny")
 	bits := runCLI(t, 20*time.Second, "--tiny", "--bits")
 	if plain.exitCode != 0 || bits.exitCode != 0 {
@@ -239,6 +253,7 @@ func TestCLIBitsAffectsUnits(t *testing.T) {
 // ─── format ──────────────────────────────────────────────────────────────────
 
 func TestCLIFormat(t *testing.T) {
+	skipNetworkTest(t)
 	got := runCLI(t, 20*time.Second, "--format", "{{.Iface}} {{.Down}} {{.Up}}")
 	if got.exitCode != 0 {
 		t.Fatalf("exit = %d, stderr: %s", got.exitCode, got.stderr)
@@ -256,6 +271,7 @@ func TestCLIFormat(t *testing.T) {
 }
 
 func TestCLIFormatWidth(t *testing.T) {
+	skipNetworkTest(t)
 	got := runCLI(t, 20*time.Second, "--format", "x", "--width", "10")
 	if got.exitCode != 0 {
 		t.Fatalf("exit = %d, stderr: %s", got.exitCode, got.stderr)
@@ -312,6 +328,7 @@ func TestCLIResetHistory(t *testing.T) {
 // ─── json ────────────────────────────────────────────────────────────────────
 
 func TestCLIOnceJSON(t *testing.T) {
+	skipNetworkTest(t)
 	got := runCLI(t, 20*time.Second, "--once", "--json")
 	if got.exitCode != 0 {
 		t.Fatalf("exit = %d, stderr: %s", got.exitCode, got.stderr)
@@ -366,6 +383,7 @@ func TestCLIOnceJSON(t *testing.T) {
 }
 
 func TestCLIBitsJSONUnits(t *testing.T) {
+	skipNetworkTest(t)
 	got := runCLI(t, 20*time.Second, "--once", "--json", "--bits")
 	if got.exitCode != 0 {
 		t.Fatalf("exit = %d, stderr: %s", got.exitCode, got.stderr)
@@ -382,6 +400,7 @@ func TestCLIBitsJSONUnits(t *testing.T) {
 }
 
 func TestCLIJSONStreamRepeatsValidRecords(t *testing.T) {
+	skipNetworkTest(t)
 	got := runCLI(t, 1500*time.Millisecond, "--json-stream", "--refresh", "100ms")
 	if got.exitCode != -1 {
 		t.Logf("json-stream exited on its own with %d", got.exitCode)
@@ -407,6 +426,7 @@ func TestCLIJSONStreamRepeatsValidRecords(t *testing.T) {
 
 // The stream schema is the same schema as --once --json, per docs/json.md.
 func TestCLIJSONStreamSchemaMatchesOnceJSON(t *testing.T) {
+	skipNetworkTest(t)
 	once := runCLI(t, 20*time.Second, "--once", "--json")
 	if once.exitCode != 0 {
 		t.Fatalf("--once --json exit = %d, stderr: %s", once.exitCode, once.stderr)
@@ -460,6 +480,7 @@ func TestCLIJSONStreamSchemaMatchesOnceJSON(t *testing.T) {
 
 // One JSON object per line; no human-readable noise mixed in.
 func TestCLIJSONStreamLinesAreClean(t *testing.T) {
+	skipNetworkTest(t)
 	got := runCLI(t, 1500*time.Millisecond, "--json-stream", "--refresh", "100ms")
 	sc := bufio.NewScanner(strings.NewReader(got.stdout))
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
@@ -474,6 +495,7 @@ func TestCLIJSONStreamLinesAreClean(t *testing.T) {
 // ─── non-fatal flags ─────────────────────────────────────────────────────────
 
 func TestCLIViewAndThemeAndWindowAccepted(t *testing.T) {
+	skipNetworkTest(t)
 	for _, args := range [][]string{
 		{"--view", "tiny", "--once"},
 		{"--view", "compact", "--once"},

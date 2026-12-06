@@ -18,7 +18,8 @@ changes, graph scaling, main-screen polish, and honest failure states.
   packaging installs.
 - nix packaging: `package.nix` (`buildGoModule`) and a `flake.nix` for
   reproducible builds (`nix build .#flow`, `nix run`), with a CI nix
-  build check.
+  build check. the nix build runs the unit suite and skips only the
+  network-dependent CLI tests.
 
 ### changed
 - interface lists refresh at startup, on `i` / `I`, and after switching, so
@@ -41,6 +42,8 @@ changes, graph scaling, main-screen polish, and honest failure states.
   2.20.4, and the current action releases.
 - Dependabot uses the existing `type: dependencies` label and groups its
   weekly update PRs so label application and CI runs stay clean.
+- the Makefile and CI now pin the same golangci-lint version (2.15.0), and
+  `make lint` fails if the installed binary does not match.
 
 ### fixed
 - a regression test now pins graph history across terminal resizes so future
