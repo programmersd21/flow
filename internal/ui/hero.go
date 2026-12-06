@@ -763,7 +763,7 @@ func renderHeroStats(m Model, width int) string {
 func renderHeroHeader(m Model, width int) string {
 	left := theme.Title().Render("flow") + " " + theme.Dim().Render(versionLabel())
 
-	sep := theme.TextDim().Render("  ")
+	sep := theme.TextDim().Render(" · ")
 	parts := make([]string, 0, 4)
 
 	// Link dot pulses with live traffic: dim at idle, accent when moving.
@@ -793,8 +793,7 @@ func renderHeroHeader(m Model, width int) string {
 	}
 
 	if m.paused {
-		parts = append(parts, theme.UploadColor(0.8).Render("▮ ")+
-			theme.UploadColor(0.45).Render("paused"))
+		parts = append(parts, theme.UploadColor(0.7).Render("paused"))
 	}
 
 	right := strings.Join(parts, sep)

@@ -29,8 +29,8 @@ changes, graph scaling, main-screen polish, and honest failure states.
 - graph scaling isolates a lone outlier spike so the rest of the visible
   window stays readable; sustained bursts still scale to the peak.
 - the hero screen uses a quiet split header (wordmark left, interface and
-  latency right) and a cleaner summary rail (today totals left, top talker
-  right). ping stays in the header instead of being repeated below.
+  latency right, dot-separated) and a cleaner summary rail (today totals
+  left, top talker right). ping stays in the header instead of being repeated below.
 - waveform shading spans the full theme gradient with a gentle readability
   floor, so low traffic stays visible while crests reach the bright end of
   the palette.

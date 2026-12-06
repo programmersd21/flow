@@ -1,6 +1,6 @@
 { lib, buildGoModule }:
 
-buildGoModule {
+buildGoModule rec {
   pname = "flow";
   version = "0.4.4";
 
