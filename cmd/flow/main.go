@@ -11,7 +11,9 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/programmersd21/flow/internal/collector"
 	"github.com/programmersd21/flow/internal/config"
@@ -103,11 +105,24 @@ func main() {
 	for _, w := range cfg.Warnings() {
 		fmt.Fprintf(os.Stderr, "flow: config: %s\n", w)
 	}
+	// Snapshot the on-disk config before CLI overrides so a later in-app
+	// save cannot persist one-off flags (--interface, --refresh, ...).
+	persistCfg := cfg
 
 	if *flagIface != "" {
 		cfg.Interface = *flagIface
 	}
 	if *flagRefresh != 0 {
+		// Apply the same bounds as the config file so a typo cannot flood
+		// the sampler (or stall one-shot modes) with an absurd cadence.
+		switch {
+		case *flagRefresh < 10*time.Millisecond:
+			fmt.Fprintf(os.Stderr, "flow: --refresh %s too small; using 10ms\n", *flagRefresh)
+			*flagRefresh = 10 * time.Millisecond
+		case *flagRefresh > time.Minute:
+			fmt.Fprintf(os.Stderr, "flow: --refresh %s too large; using 1m\n", *flagRefresh)
+			*flagRefresh = time.Minute
+		}
 		cfg.Refresh = config.NewDuration(*flagRefresh)
 	}
 	if *flagNoColor {
@@ -121,6 +136,7 @@ func main() {
 	}
 	if *flagPing != "" {
 		cfg.PingTarget = *flagPing
+		cfg.Latency.Targets = nil // the flag wins over a configured target list
 		cfg.Latency.Enabled = true
 	}
 	if *flagNoAnim {
@@ -133,8 +149,12 @@ func main() {
 	smp := sampler.New(col, refresh)
 
 	if *flagTheme != "" {
-		cfg.Theme = *flagTheme
-		theme.SetTheme(*flagTheme)
+		if !theme.IsKnownTheme(*flagTheme) {
+			fmt.Fprintf(os.Stderr, "flow: --theme %q unknown; using %s\n", *flagTheme, cfg.Theme)
+		} else {
+			cfg.Theme = *flagTheme
+			theme.SetTheme(*flagTheme)
+		}
 	}
 
 	if *flagFormat != "" {
@@ -153,13 +173,13 @@ func main() {
 	}
 
 	if *flagTiny {
-		runTiny(smp, cfg.Bits)
+		runTiny(smp, cfg.Bits, *flagWidth)
 		return
 	}
 
 	// Non-TTY stdout (pipes, scripts): default to a single tiny line.
 	if !isTTY(os.Stdout) {
-		runTiny(smp, cfg.Bits)
+		runTiny(smp, cfg.Bits, *flagWidth)
 		return
 	}
 
@@ -172,17 +192,17 @@ func main() {
 	go smp.Run(ctx)
 
 	var forced ui.ViewMode
-	switch {
-	case *flagMini:
-		forced = ui.ViewMini
-	case *flagCompact:
-		forced = ui.ViewCompact
-	default:
-		forced = ui.ViewHero
-	}
+	// Precedence: --view, then --mini/--compact, then the configured view.
 	view := *flagView
 	if view == "" {
-		view = cfg.UI.View
+		switch {
+		case *flagMini:
+			view = "mini"
+		case *flagCompact:
+			view = "compact"
+		default:
+			view = cfg.UI.View
+		}
 	}
 	switch view {
 	case "hero":
@@ -192,27 +212,36 @@ func main() {
 	case "mini":
 		forced = ui.ViewMini
 	case "tiny":
-		runTiny(smp, cfg.Bits)
+		runTiny(smp, cfg.Bits, *flagWidth)
 		return
+	default:
+		fmt.Fprintf(os.Stderr, "flow: --view %q unknown; using hero\n", view)
+		forced = ui.ViewHero
 	}
 
 	initialIface := cfg.Interface
-	if initialIface == "auto" || initialIface == "" {
+	if initialIface == "" {
 		initialIface = "auto"
 	}
 
 	ui.SetVersion(buildVersion())
 
 	model := ui.New(cfg, smp, ifaces, initialIface, cancel, forced)
+	model = model.WithPersistConfig(persistCfg)
 	if *flagWindow != "" {
-		model = model.WithWindow(*flagWindow)
+		switch *flagWindow {
+		case "1m", "5m", "15m", "1h", "24h":
+			model = model.WithWindow(*flagWindow)
+		default:
+			fmt.Fprintf(os.Stderr, "flow: --window %q unknown; using %s\n", *flagWindow, cfg.Graph.Window)
+		}
 	}
 
-	opts := []tea.ProgramOption{tea.WithAltScreen()}
-	if *flagCompact || *flagMini {
-		opts = []tea.ProgramOption{}
+	model = model.WithAltScreen(!*flagCompact && !*flagMini)
+	var opts []tea.ProgramOption
+	if cfg.NoColor {
+		opts = append(opts, tea.WithColorProfile(colorprofile.ASCII))
 	}
-
 	p := tea.NewProgram(model, opts...)
 	m, err := p.Run()
 	if err != nil {
@@ -225,7 +254,7 @@ func main() {
 	}
 }
 
-func runTiny(smp *sampler.Sampler, bits bool) {
+func runTiny(smp *sampler.Sampler, bits bool, width int) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -245,7 +274,11 @@ func runTiny(smp *sampler.Sampler, bits bool) {
 	down := ui.FormatBpsExt(s.DownBps, ui.UnitAuto, bits)
 	up := ui.FormatBpsExt(s.UpBps, ui.UnitAuto, bits)
 
-	fmt.Printf("↓ %s · ↑ %s\n", down, up)
+	line := fmt.Sprintf("↓ %s · ↑ %s", down, up)
+	if width > 0 {
+		line = format.PadToWidth(line, width)
+	}
+	fmt.Println(line)
 }
 
 func runOnce(smp *sampler.Sampler, asJSON bool, bits bool) {
@@ -314,14 +347,16 @@ func runJSONStream(smp *sampler.Sampler, bits bool) {
 	// Peaks are the highest rates observed since the stream started.
 	tr := history.NewTracker()
 	tr.RecordBytes(s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
+	prevDown, prevUp := s1.DownTotal, s1.UpTotal
 	for s := range smp.Out {
 		if s.Err != nil {
 			fmt.Fprintf(os.Stderr, "flow: transient read error: %v\n", s.Err)
 			continue
 		}
 		tr.RecordBytes(s.DownBps, s.UpBps,
-			cumulativeDelta(s.DownTotal, s1.DownTotal),
-			cumulativeDelta(s.UpTotal, s1.UpTotal))
+			cumulativeDelta(s.DownTotal, prevDown),
+			cumulativeDelta(s.UpTotal, prevUp))
+		prevDown, prevUp = s.DownTotal, s.UpTotal
 		if err := enc.Encode(map[string]interface{}{
 			"status":         "ok",
 			"timestamp":      s.At.UTC().Format(time.RFC3339Nano),
@@ -395,11 +430,6 @@ func todayTotals() (float64, float64) {
 	return tr.TodayDown, tr.TodayUp
 }
 
-// padOrTruncate makes output exactly width terminal cells for status bars.
-func padOrTruncate(s string, width int) string {
-	return format.PadToWidth(s, width)
-}
-
 func autoUnitExt(bps float64, bits bool) string {
 	if bits {
 		bps = bps * 8
@@ -446,6 +476,7 @@ func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, bit
 	}
 	tr := history.NewTracker()
 	tr.RecordBytes(s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
+	prevDown, prevUp := s1.DownTotal, s1.UpTotal
 
 	// Today totals are read once: they only change when this process writes
 	// them, which format mode never does.
@@ -461,8 +492,9 @@ func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, bit
 			continue
 		}
 		tr.RecordBytes(s.DownBps, s.UpBps,
-			cumulativeDelta(s.DownTotal, s1.DownTotal),
-			cumulativeDelta(s.UpTotal, s1.UpTotal))
+			cumulativeDelta(s.DownTotal, prevDown),
+			cumulativeDelta(s.UpTotal, prevUp))
+		prevDown, prevUp = s.DownTotal, s.UpTotal
 		recentDown = append(recentDown, s.DownBps)
 		if len(recentDown) > 60 {
 			recentDown = recentDown[len(recentDown)-60:]
@@ -486,7 +518,7 @@ func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, bit
 			os.Exit(2)
 		}
 		if width > 0 {
-			out = padOrTruncate(out, width)
+			out = format.PadToWidth(out, width)
 		}
 		fmt.Println(out)
 		if !stream {

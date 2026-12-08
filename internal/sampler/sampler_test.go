@@ -323,43 +323,21 @@ func TestSamplerNaNAndInfAreNotProduced(t *testing.T) {
 	}
 }
 
-// The sampler reports the seconds its rates cover. Total accumulation uses
-// it, so a sample must know how much time it represents, not the configured
-// refresh. A window that never fills (very few samples) must still report a
-// positive interval rather than zero, which would freeze "today" totals.
-func TestSamplerReportsSampleInterval(t *testing.T) {
-	got := collect(t, &counterReader{totals: linearTotals(100_000, 200)}, 10*time.Millisecond, 6)
-	for i, s := range got {
-		if s.Interval <= 0 {
-			t.Errorf("sample %d: Interval = %v, want > 0", i, s.Interval)
-		}
-		// The window is 4 slots at ~10 ms, so the reported interval must sit in
-		// that region: not the raw tick, and not hours of drift.
-		if s.Interval < 0.005 || s.Interval > 0.25 {
-			t.Errorf("sample %d: Interval = %v, want ~0.04s window", i, s.Interval)
-		}
-	}
-}
-
-// A stalled ticker must not inflate the interval: the contract is that the
-// interval matches the window the rates were averaged over, and the rates must
-// agree with the interval (bytes / seconds), so rate * interval is bytes.
-func TestSamplerRateTimesIntervalIsDelta(t *testing.T) {
+// With a steady counter step per tick, the four-slot window average must
+// settle near step/tick: not the raw tick spike and not a fraction of it.
+func TestSamplerRateTracksSteadyInput(t *testing.T) {
 	const step = 200_000
 	got := collect(t, &counterReader{totals: linearTotals(step, 400)}, 10*time.Millisecond, 20)
+	steady := float64(step) / 0.01
 	for i, s := range got {
 		if s.Err != nil {
 			t.Fatalf("sample %d: %v", i, s.Err)
 		}
-		slots := i + 1
-		if slots > windowSlots {
-			slots = windowSlots
+		if i < windowSlots {
+			continue // window still filling
 		}
-		want := float64(step * slots)
-		implied := s.DownBps * s.Interval
-		if math.Abs(implied-want) > want*1e-9 {
-			t.Errorf("sample %d: rate %v over %vs = %v bytes, want %v",
-				i, s.DownBps, s.Interval, implied, want)
+		if s.DownBps < steady*0.5 || s.DownBps > steady*2 {
+			t.Errorf("sample %d: DownBps = %.0f, want near steady %.0f", i, s.DownBps, steady)
 		}
 	}
 }
@@ -419,7 +397,48 @@ func TestSamplerExposesCumulativeAccountingTotals(t *testing.T) {
 	if last.DownTotal != want || last.UpTotal != want {
 		t.Fatalf("cumulative totals = %d/%d, want %d", last.DownTotal, last.UpTotal, want)
 	}
-	if last.DownTotal > 0 && float64(last.DownTotal) == last.DownBps*last.Interval {
-		t.Fatal("accounting must not equal displayed rate times the sliding window")
+}
+
+// Cumulative accounting totals must stay monotonic across an interface
+// switch within one sampler run: bytes counted before the switch must not
+// vanish from "today" totals just because the link changed.
+func TestSamplerCumulativeTotalsSurviveInterfaceSwitch(t *testing.T) {
+	const step = 10_000
+	totals := []collector.Snapshot{{Interface: "eth0", RxBytes: 1_000_000, TxBytes: 500_000}}
+	for i := 1; i <= 5; i++ {
+		totals = append(totals, collector.Snapshot{
+			Interface: "eth0",
+			RxBytes:   1_000_000 + uint64(i)*step,
+			TxBytes:   500_000 + uint64(i)*step,
+		})
+	}
+	// Switch to wlan0 with unrelated lifetime counters.
+	totals = append(totals, collector.Snapshot{Interface: "wlan0", RxBytes: 90_000_000, TxBytes: 80_000_000})
+	for i := 1; i <= 5; i++ {
+		totals = append(totals, collector.Snapshot{
+			Interface: "wlan0",
+			RxBytes:   90_000_000 + uint64(i)*step,
+			TxBytes:   80_000_000 + uint64(i)*step,
+		})
+	}
+
+	got := collect(t, &counterReader{totals: totals}, 10*time.Millisecond, 11)
+	if len(got) == 0 {
+		t.Fatal("no samples delivered")
+	}
+	var prev uint64
+	for i, s := range got {
+		if s.Err != nil {
+			t.Fatalf("sample %d: %v", i, s.Err)
+		}
+		if s.DownTotal < prev {
+			t.Fatalf("sample %d: DownTotal went backwards %d -> %d across interface switch", i, prev, s.DownTotal)
+		}
+		prev = s.DownTotal
+	}
+	// 5 eth0 deltas + 5 wlan0 deltas of step each; the switch tick adds 0.
+	want := uint64(10) * step
+	if last := got[len(got)-1]; last.DownTotal != want {
+		t.Errorf("final DownTotal = %d, want %d (bytes before the switch must be retained)", last.DownTotal, want)
 	}
 }

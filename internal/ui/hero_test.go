@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/programmersd21/flow/internal/history"
 	"github.com/programmersd21/flow/internal/render"
 	"github.com/programmersd21/flow/internal/theme"
@@ -291,7 +291,7 @@ func TestHeroPairCenteredOnScreen(t *testing.T) {
 	for _, w := range []int{80, 96, 120} {
 		m := goldenModel(w, 30)
 		m.rates.animDown, m.rates.animUp = 248_000, 197
-		out := stripANSI(m.View())
+		out := stripANSI(m.View().Content)
 		var first string
 		for _, line := range strings.Split(out, "\n") {
 			if strings.Contains(line, "█████") {

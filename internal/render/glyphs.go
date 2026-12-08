@@ -152,20 +152,3 @@ func DetectColorCap(noColorFlag bool) ColorCap {
 	}
 	return Cap16
 }
-
-// GradientSteps is how many distinct gradient steps a capability can show.
-func GradientSteps(c ColorCap) int {
-	switch c {
-	case CapTrue:
-		return 32
-	case Cap256:
-		return 8
-	default:
-		return 1
-	}
-}
-
-// AllowsGradient reports whether gradients are meaningful at all.
-func AllowsGradient(c ColorCap) bool {
-	return GradientSteps(c) > 1
-}

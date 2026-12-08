@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	gnet "github.com/shirou/gopsutil/v3/net"
+	gnet "github.com/shirou/gopsutil/v4/net"
 )
 
 // stat builds one counters row.
@@ -25,7 +25,7 @@ func (c *Collector) pickAutoForTest(s []gnet.IOCountersStat) string {
 }
 
 func TestIsVirtual(t *testing.T) {
-	virtual := []string{"lo", "lo0", "docker0", "br-1234", "veth123", "virbr0", "vmnet8", "vboxnet0", "tun0", "tap0", "wg0"}
+	virtual := []string{"lo", "lo0", "docker0", "br-1234", "veth123", "virbr0", "vmnet8", "vboxnet0", "tun0", "tap0", "wg0", "Loopback Pseudo-Interface 1"}
 	for _, n := range virtual {
 		if !isVirtual(n) {
 			t.Errorf("isVirtual(%q) = false, want true", n)
@@ -141,8 +141,8 @@ func TestNewDefaultsToAuto(t *testing.T) {
 	}
 }
 
-func TestAvailableListIsSortedAndActionable(t *testing.T) {
-	msg := availableList(stats(stat("wlan0", 0, 0), stat("eth0", 0, 0), stat("lo", 0, 0)))
+func TestAvailableSuffixIsSortedAndActionable(t *testing.T) {
+	msg := availableSuffix(counterNames(stats(stat("wlan0", 0, 0), stat("eth0", 0, 0), stat("lo", 0, 0))))
 	for _, want := range []string{"available interfaces:", "  eth0", "  lo", "  wlan0"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error hint missing %q; got %q", want, msg)
@@ -160,5 +160,44 @@ func TestInterfaceDetailsInvalid(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "nonexistent_interface_xyz") {
 		t.Errorf("error should name the interface: %v", err)
+	}
+}
+
+// When the incumbent's counter resets (driver reload, wrap), it has no rate
+// for the interval. Selection must follow the busy challenger's rate, not
+// fall back to lifetime totals where an idle NIC can win.
+func TestAutoSelectionAfterIncumbentCounterReset(t *testing.T) {
+	c := New("auto")
+	// eth0 incumbent (largest lifetime), usb0 huge lifetime but idle, wlan0 busy.
+	c.pickAutoForTest(stats(
+		stat("eth0", 50_000_000, 50_000_000),
+		stat("usb0", 900_000_000_000, 0),
+		stat("wlan0", 2_000_000, 0),
+	))
+	if c.current != "usb0" {
+		t.Fatalf("first read = %q, want usb0 by lifetime totals", c.current)
+	}
+	// Make eth0 the incumbent with a busy first interval, then reset it.
+	c.current = "eth0"
+	c.lastAt = c.lastAt.Add(-time.Second)
+	c.pickAutoForTest(stats(
+		stat("eth0", 60_000_000, 50_000_000), // +10 MB: rate known
+		stat("usb0", 900_000_000_000, 0),     // idle, huge lifetime
+		stat("wlan0", 22_000_000, 0),         // +20 MB: busy
+	))
+	// eth0 holds? wlan rate 20MB/s vs eth0 10MB/s: below 3x ratio, holds.
+	if c.current != "eth0" {
+		t.Fatalf("expected eth0 to hold, got %q", c.current)
+	}
+	// Now eth0's counter resets to near zero (no rate), usb0 stays idle with
+	// a giant lifetime total, wlan0 keeps moving. Rate-based choice: wlan0.
+	c.lastAt = c.lastAt.Add(-time.Second)
+	got := c.pickAutoForTest(stats(
+		stat("eth0", 1000, 1000),         // reset: total < prev
+		stat("usb0", 900_000_000_000, 0), // idle, no movement
+		stat("wlan0", 42_000_000, 0),     // +20 MB this interval
+	))
+	if got != "wlan0" {
+		t.Errorf("after incumbent reset got %q, want wlan0 (not lifetime-total winner usb0)", got)
 	}
 }

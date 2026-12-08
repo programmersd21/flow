@@ -6,16 +6,14 @@ import (
 	"os"
 	"strings"
 	"text/template"
-	"time"
-	"unicode"
+
+	"github.com/mattn/go-runewidth"
 )
 
 // disabled reports whether color output is suppressed.
 func disabled() bool {
-	if _, ok := os.LookupEnv("NO_COLOR"); ok {
-		return true
-	}
-	return false
+	_, ok := os.LookupEnv("NO_COLOR")
+	return ok
 }
 
 // Data is the template context for --format.
@@ -104,6 +102,9 @@ var funcs = template.FuncMap{
 }
 
 func humanRate(bps float64, bits bool) string {
+	if bps < 0 || math.IsNaN(bps) || math.IsInf(bps, 0) {
+		bps = 0
+	}
 	if bits {
 		bps *= 8
 	}
@@ -111,13 +112,15 @@ func humanRate(bps float64, bits bool) string {
 	if bits {
 		unit = "b/s"
 	}
+	// Binary (1024-based) divisors, matching the UI's FormatBpsExt so
+	// {{rate .DownBps}} and {{.Down}} agree for the same sample.
 	switch {
-	case bps >= 1_000_000_000:
-		return fmt.Sprintf("%.2f G%s", bps/1_000_000_000, unit)
-	case bps >= 1_000_000:
-		return fmt.Sprintf("%.1f M%s", bps/1_000_000, unit)
-	case bps >= 1_000:
-		return fmt.Sprintf("%.0f K%s", bps/1_000, unit)
+	case bps >= 1<<30:
+		return fmt.Sprintf("%.2f G%s", bps/(1<<30), unit)
+	case bps >= 1<<20:
+		return fmt.Sprintf("%.1f M%s", bps/(1<<20), unit)
+	case bps >= 1<<10:
+		return fmt.Sprintf("%.0f K%s", bps/(1<<10), unit)
 	default:
 		return fmt.Sprintf("%.0f %s", bps, unit)
 	}
@@ -129,13 +132,17 @@ func Bytes(b float64) string {
 }
 
 func humanBytes(b float64) string {
+	if b < 0 || math.IsNaN(b) || math.IsInf(b, 0) {
+		b = 0
+	}
+	// Binary divisors, matching the rest of flow (see humanRate).
 	switch {
-	case b >= 1_000_000_000:
-		return fmt.Sprintf("%.1f GB", b/1_000_000_000)
-	case b >= 1_000_000:
-		return fmt.Sprintf("%.1f MB", b/1_000_000)
-	case b >= 1_000:
-		return fmt.Sprintf("%.0f KB", b/1_000)
+	case b >= 1<<30:
+		return fmt.Sprintf("%.1f GB", b/(1<<30))
+	case b >= 1<<20:
+		return fmt.Sprintf("%.1f MB", b/(1<<20))
+	case b >= 1<<10:
+		return fmt.Sprintf("%.0f KB", b/(1<<10))
 	default:
 		return fmt.Sprintf("%.0f B", b)
 	}
@@ -156,44 +163,6 @@ func Render(tmpl *template.Template, data Data) (string, error) {
 	return sb.String(), nil
 }
 
-// RenderTemplate executes a user template against data. Template errors are
-// returned so the caller can exit with code 2 and a clear stderr message.
-func RenderTemplate(tmplStr string, data Data) (string, error) {
-	tmpl, err := Compile(tmplStr)
-	if err != nil {
-		return "", err
-	}
-	return Render(tmpl, data)
-}
-
-// FormatTime renders t in RFC3339Nano, always UTC.
-func FormatTime(t time.Time) string {
-	return t.UTC().Format(time.RFC3339Nano)
-}
-
-// VisibleWidth counts the terminal cells a string occupies. Rune count is not
-// enough: CJK and emoji take two cells, combining marks take none, and ANSI
-// escapes take none. This is an approximation of wcwidth using Unicode ranges
-// available in the standard library, without pulling in a new dependency.
-func VisibleWidth(s string) int {
-	w := 0
-	esc := false
-	for _, r := range s {
-		if esc {
-			if r >= 0x40 && r <= 0x7e {
-				esc = false
-			}
-			continue
-		}
-		if r == 0x1b {
-			esc = true
-			continue
-		}
-		w += runeCells(r)
-	}
-	return w
-}
-
 // PadToWidth pads or truncates s to exactly width visible terminal cells,
 // keeping ANSI escape sequences intact.
 func PadToWidth(s string, width int) string {
@@ -201,11 +170,21 @@ func PadToWidth(s string, width int) string {
 		return ""
 	}
 	var b strings.Builder
-	cells, esc := 0, false
+	cells, esc, csi := 0, false, false
+	truncated := false
 	for _, r := range s {
 		if esc {
 			b.WriteRune(r)
-			if r >= 0x40 && r <= 0x7e {
+			// A CSI sequence is ESC '[' then parameter bytes (0x20-0x3f)
+			// up to a final byte (0x40-0x7e). '[' itself sits in the final
+			// range, so ending the escape there would count the rest of
+			// the sequence as printable cells.
+			switch {
+			case !csi && r == '[':
+				csi = true
+			case csi && r >= 0x40 && r <= 0x7e:
+				esc, csi = false, false
+			case !csi:
 				esc = false
 			}
 			continue
@@ -217,10 +196,16 @@ func PadToWidth(s string, width int) string {
 		}
 		c := runeCells(r)
 		if cells+c > width {
+			truncated = true
 			break
 		}
 		b.WriteRune(r)
 		cells += c
+	}
+	// Truncating inside a styled span would leave the caller's terminal in
+	// that color; close it before padding.
+	if truncated && strings.Contains(b.String(), "\x1b[") {
+		b.WriteString("\x1b[0m")
 	}
 	for cells < width {
 		b.WriteByte(' ')
@@ -230,27 +215,5 @@ func PadToWidth(s string, width int) string {
 }
 
 func runeCells(r rune) int {
-	if r < 0x20 || (r >= 0x7f && r < 0xa0) {
-		return 0
-	}
-	if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || unicode.Is(unicode.Cf, r) {
-		return 0
-	}
-	switch {
-	case r == 0x2329, r == 0x232a,
-		r >= 0x1100 && r <= 0x115f,
-		r >= 0x2e80 && r <= 0xa4cf && r != 0x303f,
-		r >= 0xac00 && r <= 0xd7a3,
-		r >= 0xf900 && r <= 0xfaff,
-		r >= 0xfe10 && r <= 0xfe19,
-		r >= 0xfe30 && r <= 0xfe6f,
-		r >= 0xff00 && r <= 0xff60,
-		r >= 0xffe0 && r <= 0xffe6,
-		r >= 0x1f300 && r <= 0x1f64f,
-		r >= 0x1f900 && r <= 0x1f9ff,
-		r >= 0x20000 && r <= 0x3fffd:
-		return 2
-	default:
-		return 1
-	}
+	return runewidth.RuneWidth(r)
 }

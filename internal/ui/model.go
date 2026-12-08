@@ -2,16 +2,18 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/programmersd21/flow/internal/animate"
 	"github.com/programmersd21/flow/internal/collector"
@@ -56,6 +58,7 @@ type portsTickMsg struct {
 type pingMsg struct {
 	latency time.Duration
 	ok      bool
+	timeout bool
 }
 
 type ifaceDetailMsg struct {
@@ -135,6 +138,7 @@ type rateState struct {
 	lastSample  time.Time
 	pingLatency time.Duration
 	pingFailed  bool
+	pingTimeout bool
 }
 
 // overlayState is whatever is drawn on top of the dashboard. It answers exactly
@@ -227,6 +231,12 @@ func (s *ifaceState) setCurrent(name string) {
 type Model struct {
 	keys KeyMap
 	cfg  config.Config
+	// baseCfg is the config as loaded from disk, before any CLI-flag
+	// overrides. Saves merge only user-changed settings (theme, settings
+	// toggles) onto it, so a one-off `--interface eth1 --bits` run cannot
+	// leak those overrides into the user's file when an unrelated setting
+	// is saved later.
+	baseCfg config.Config
 
 	// sampling: the sampler goroutine produces into smp.Out.
 	smp         *sampler.Sampler
@@ -263,6 +273,7 @@ type Model struct {
 	resetConfirm   bool
 	resetConfirmAt time.Time
 	err            error
+	pingIdx        int
 
 	// graph presentation
 	windowSecs  int
@@ -270,6 +281,7 @@ type Model struct {
 	scaleMode   int
 	showGrid    bool
 	noAnim      bool
+	altScreen   bool
 	glyphSet    render.GlyphSet
 	colorCap    render.ColorCap
 	launchStart time.Time
@@ -329,6 +341,7 @@ func New(
 		glyphSet:        glyphSet,
 		colorCap:        colorCap,
 		cfg:             cfg,
+		baseCfg:         cfg,
 		smp:             smp,
 		samplerCtx:      cancelFn,
 		samplerDone:     make(chan struct{}),
@@ -362,14 +375,16 @@ func (m Model) Init() tea.Cmd {
 }
 
 func (m Model) quickPing() tea.Cmd {
-	target := m.pingTarget()
+	target := m.probeTarget()
 	if target == "" {
 		return nil
 	}
 	return func() tea.Msg {
-		latency, err := ping.Measure(target, 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		latency, err := ping.MeasureContext(ctx, target, 2*time.Second)
 		if err != nil {
-			return pingMsg{ok: false}
+			return pingMsg{ok: false, timeout: isTimeoutErr(err)}
 		}
 		return pingMsg{latency: latency, ok: true}
 	}
@@ -382,6 +397,24 @@ func (m Model) pingTarget() string {
 		return ""
 	}
 	return targets[0]
+}
+
+// probeTarget rotates through the configured targets so every one is
+// probed in turn; with a single target it always returns that target.
+func (m Model) probeTarget() string {
+	targets := m.cfg.LatencyTargets()
+	if len(targets) == 0 {
+		return ""
+	}
+	return targets[m.pingIdx%len(targets)]
+}
+
+func isTimeoutErr(err error) bool {
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return true
+	}
+	return errors.Is(err, context.DeadlineExceeded)
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -409,7 +442,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.themeFading && time.Since(m.themeFadeAt) > 180*time.Millisecond {
 			m.themeFading = false
-			theme.SetCrossfade(false)
 		}
 		if m.over.toast != "" && time.Since(m.over.toastAt) > 1500*time.Millisecond {
 			m.over.toast = ""
@@ -484,6 +516,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pingMsg:
 		m.rates.pingLatency = msg.latency
 		m.rates.pingFailed = !msg.ok
+		m.rates.pingTimeout = msg.timeout
+		m.pingIdx++
 		return m, m.pingTick()
 
 	case sampleMsg:
@@ -551,6 +585,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// isSpaceKey reports a spacebar press. Bubble Tea v2 stringifies the
+// spacebar by its keystroke name ("space"), not by its text (" "), so the
+// old msg.String() == " " checks stopped matching after the v2 migration
+// and silently broke the settings toggle and help scrolling. Match the
+// key code instead, which is stable across versions.
+func isSpaceKey(msg tea.KeyMsg) bool {
+	return msg.Key().Code == tea.KeySpace
+}
+
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// Ctrl+C remains a reliable application-level quit from every overlay.
 	if msg.String() == "ctrl+c" {
@@ -576,8 +619,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.over.settingsIdx = (m.over.settingsIdx - 1 + len(items)) % len(items)
 		case key.Matches(msg, m.keys.ScrollDown):
 			m.over.settingsIdx = (m.over.settingsIdx + 1) % len(items)
-		case msg.String() == "enter", msg.String() == " ":
-			m.toggleSetting(m.over.settingsIdx)
+		case msg.String() == "enter", isSpaceKey(msg):
+			return m, m.toggleSetting(m.over.settingsIdx)
 		}
 		return m, nil
 	}
@@ -607,12 +650,14 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			themes := theme.ListThemes()
 			selectedTheme := themes[m.over.themeIndex].Name
 			m.cfg.Theme = selectedTheme
-			_ = config.Save(m.cfg)
+			if err := config.Save(m.saveConfig()); err != nil {
+				m.over.toast = "theme not saved: " + err.Error()
+				m.over.toastAt = time.Now()
+			}
 			m.over.themes = false
 			if !m.noAnim && selectedTheme != m.over.themeBefore {
 				m.themeFading = true
 				m.themeFadeAt = time.Now()
-				theme.SetCrossfade(true)
 			}
 			return m, nil
 		}
@@ -620,6 +665,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.over.help {
+		if isSpaceKey(msg) {
+			m.over.helpScroll += 5
+			return m, nil
+		}
 		switch msg.String() {
 		case "esc", "?", "q":
 			m.over.help = false
@@ -639,7 +688,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.over.helpScroll = 0
 			}
 			return m, nil
-		case "pgdown", " ":
+		case "pgdown":
 			m.over.helpScroll += 5
 			return m, nil
 		case "home":
@@ -668,10 +717,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				}
 				return m, nil
 			default:
-				if msg.Type == tea.KeyRunes {
-					m.over.portsFilter += string(msg.Runes)
+				if text := msg.Key().Text; text != "" {
+					m.over.portsFilter += text
 					m.over.portsScroll = 0
-				} else if msg.String() == " " {
+				} else if isSpaceKey(msg) {
 					m.over.portsFilter += " "
 					m.over.portsScroll = 0
 				}
@@ -700,9 +749,6 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case key.Matches(msg, m.keys.ScrollDown):
 			m.over.portsScroll++
-			return m, nil
-		case key.Matches(msg, m.keys.Chrome):
-			m.hideChrome = !m.hideChrome
 			return m, nil
 		}
 		return m, nil
@@ -759,14 +805,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case key.Matches(msg, m.keys.Help):
-		if !m.over.help {
-			m.over.help = true
-			m.over.helpScroll = 0
-			m.over.processes = false
-		} else {
-			m.over.help = false
-			m.over.helpScroll = 0
-		}
+		// The help block above owns '?' while help is open (it closes
+		// there), so reaching this case means help is closed.
+		m.over.help = true
+		m.over.helpScroll = 0
 
 	case key.Matches(msg, m.keys.Mode):
 		m.viewMode = nextDisplayMode(m.viewMode)
@@ -781,32 +823,23 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.viewMode = ViewMini
 
 	case key.Matches(msg, m.keys.Settings):
-		m.over.settings = !m.over.settings
-		m.over.help = false
-		m.over.processes = false
-		m.over.iface = false
+		m.over.settings = true
 
 	case key.Matches(msg, m.keys.Processes):
-		if !m.over.processes {
-			m.over.processes = true
-			m.over.procScroll = 0
-			m.over.procErr = nil
-			m.over.help = false
-			return m, refreshProcesses()
-		}
+		m.over.processes = true
+		m.over.procScroll = 0
+		m.over.procErr = nil
+		return m, refreshProcesses()
 
 	case key.Matches(msg, m.keys.OpenPorts):
-		if !m.over.ports {
-			m.over.ports = true
-			m.over.portsScroll = 0
-			m.over.portsFilter = ""
-			m.over.portsFiltering = false
-			m.over.portsErr = nil
-			m.over.portsLoading = true
-			m.over.portsGen++
-			m.over.help = false
-			return m, tea.Batch(m.startPortsRefresh(), portsTick(m.over.portsGen))
-		}
+		m.over.ports = true
+		m.over.portsScroll = 0
+		m.over.portsFilter = ""
+		m.over.portsFiltering = false
+		m.over.portsErr = nil
+		m.over.portsLoading = true
+		m.over.portsGen++
+		return m, tea.Batch(m.startPortsRefresh(), portsTick(m.over.portsGen))
 
 	case key.Matches(msg, m.keys.Pause):
 		m.paused = !m.paused
@@ -832,6 +865,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		} else {
 			m.resetConfirm = true
 			m.resetConfirmAt = time.Now()
+			m.over.toast = "press r again to reset peaks & totals"
+			m.over.toastAt = time.Now()
 		}
 
 	case key.Matches(msg, m.keys.Unit):
@@ -890,6 +925,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.over.toast = "gridlines: " + onOff(m.showGrid)
 		m.over.toastAt = time.Now()
 
+	// The String() alternatives are load-bearing: key.Matches does not match
+	// a bare '+' or '-' rune against these bindings (the '+' key is also the
+	// modifier separator in binding syntax).
 	case key.Matches(msg, m.keys.Faster), msg.String() == "+", msg.String() == "=", msg.String() == "kp+":
 		m.adjustRefreshInterval(true)
 		return m, nil
@@ -899,6 +937,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case key.Matches(msg, m.keys.Themes):
+		theme.ReloadCustomThemes()
 		m.over.themes = true
 		m.over.themeBefore = m.cfg.Theme
 		themes := theme.ListThemes()
@@ -1005,7 +1044,13 @@ func (m *Model) restartSampler(iface string) {
 	go m.smp.Run(ctx)
 }
 
-func (m Model) View() string {
+func (m Model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = m.altScreen
+	return v
+}
+
+func (m Model) render() string {
 	// Overlays take precedence
 	if m.over.settings {
 		return renderSettings(m)
@@ -1090,10 +1135,6 @@ func (m Model) FormatBps(bps float64) string {
 	return FormatBpsExt(bps, m.unitMode, m.bitsMode)
 }
 
-func FormatBps(bps float64, unit UnitMode) string {
-	return FormatBpsExt(bps, unit, false)
-}
-
 func FormatBpsExt(bps float64, unit UnitMode, bits bool) string {
 	if bps < 0 || math.IsNaN(bps) || math.IsInf(bps, 0) {
 		bps = 0
@@ -1151,11 +1192,6 @@ func FormatBpsExt(bps float64, unit UnitMode, bits bool) string {
 	}
 }
 
-func FormatBpsFixedWidth(bps float64, unit UnitMode, bits bool) string {
-	valStr := FormatBpsExt(bps, unit, bits)
-	return fmt.Sprintf("%10s", valStr)
-}
-
 // cumulativeDelta handles a sampler reset (interface change or restart): the
 // counters start again from zero, so the current total is the delta.
 func cumulativeDelta(current, previous uint64) uint64 {
@@ -1183,14 +1219,16 @@ func tick() tea.Cmd {
 }
 
 func (m Model) pingTick() tea.Cmd {
-	target := m.pingTarget()
+	target := m.probeTarget()
 	if target == "" {
 		return nil
 	}
 	return tea.Tick(5*time.Second, func(time.Time) tea.Msg {
-		latency, err := ping.Measure(target, 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		latency, err := ping.MeasureContext(ctx, target, 2*time.Second)
 		if err != nil {
-			return pingMsg{ok: false}
+			return pingMsg{ok: false, timeout: isTimeoutErr(err)}
 		}
 		return pingMsg{latency: latency, ok: true}
 	})
@@ -1200,8 +1238,9 @@ func (m Model) Err() error {
 	return m.err
 }
 
-// windowedSamples returns the ring samples that fit the current time window,
-// downsampled to at most 2*histDisplayCap points for rendering.
+// windowedSamples returns the ring samples that fit the current time window
+// at the current refresh rate. Older samples fall off the front; callers
+// slice no further, so the renderers always see the same window.
 func (m Model) windowedSamples(r *history.Ring) []float64 {
 	if r == nil {
 		return nil
@@ -1223,6 +1262,38 @@ func (m Model) windowedSamples(r *history.Ring) []float64 {
 }
 
 // WithWindow sets the initial graph time window from a CLI string like "5m".
+// WithAltScreen sets whether the view uses the alternate screen buffer.
+func (m Model) WithAltScreen(on bool) Model {
+	m.altScreen = on
+	return m
+}
+
+// WithPersistConfig sets the on-disk config that saves merge onto. main
+// passes the config as loaded, before CLI-flag overrides.
+func (m Model) WithPersistConfig(cfg config.Config) Model {
+	m.baseCfg = cfg
+	return m
+}
+
+// saveConfig builds the config to persist: the loaded config with only the
+// settings the user changed in this session (theme picker, settings menu)
+// applied. One-off CLI overrides such as --interface or --refresh are not
+// carried into the file.
+func (m Model) saveConfig() config.Config {
+	out := m.baseCfg
+	out.Theme = m.cfg.Theme
+	out.UI.DigitShading = m.cfg.UI.DigitShading
+	out.UI.Gradient = m.cfg.UI.Gradient
+	out.UI.Glow = m.cfg.UI.Glow
+	out.UI.Ripple = m.cfg.UI.Ripple
+	out.UI.Animations = m.cfg.UI.Animations
+	out.Graph.Gridlines = m.cfg.Graph.Gridlines
+	out.Bits = m.cfg.Bits
+	out.NoAnim = m.cfg.NoAnim
+	out.Latency.Enabled = m.cfg.Latency.Enabled
+	return out
+}
+
 func (m Model) WithWindow(w string) Model {
 	secs := map[string]int{"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "24h": 86400}
 	if s, ok := secs[w]; ok {
@@ -1239,7 +1310,9 @@ func (m Model) WithWindow(w string) Model {
 
 func refreshProcesses() tea.Cmd {
 	return func() tea.Msg {
-		list, err := processes.List()
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		list, err := processes.ListContext(ctx)
 		return processesMsg{list: list, err: err}
 	}
 }

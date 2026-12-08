@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	gopsnet "github.com/shirou/gopsutil/v3/net"
-	"github.com/shirou/gopsutil/v3/process"
+	gopsnet "github.com/shirou/gopsutil/v4/net"
+	"github.com/shirou/gopsutil/v4/process"
 )
 
 // Protocol identifies the transport protocol of a socket.
@@ -160,8 +160,14 @@ func (SystemCollector) Collect(ctx context.Context) (Result, error) {
 	}
 
 	for _, c := range udpConns {
-		// UDP sockets are connectionless; never label them LISTEN.
-		appendConn(c, ProtoUDP, "BOUND")
+		// UDP sockets are connectionless; never label them LISTEN. A socket
+		// with a remote peer is a connected client socket, not a bound
+		// listener, so label it honestly.
+		state := "BOUND"
+		if c.Raddr.IP != "" && c.Raddr.IP != "0.0.0.0" && c.Raddr.IP != "::" && c.Raddr.Port != 0 {
+			state = "CONNECTED"
+		}
+		appendConn(c, ProtoUDP, state)
 	}
 
 	SortEntries(entries)
@@ -258,8 +264,8 @@ func entryLess(a, b Entry) bool {
 }
 
 // DescribeError turns low-level socket collection failures into a short,
-// actionable message for the UI. The original error is kept in logs/tests via
-// the returned string when it is already useful.
+// actionable message for the UI. Errors it does not recognize are returned
+// unchanged.
 func DescribeError(err error) string {
 	if err == nil {
 		return ""
@@ -302,10 +308,14 @@ func normalizeIP(raw string) string {
 	if raw == "" || raw == "*" {
 		return "0.0.0.0"
 	}
-	// Strip IPv6 zone if present for parsing, but keep normalized string.
+	// Keep the IPv6 zone (interface scope) in the result: two link-local
+	// sockets on different interfaces differ only by zone and must not
+	// collapse into one row.
 	host := raw
+	zone := ""
 	if idx := strings.IndexByte(raw, '%'); idx != -1 {
 		host = raw[:idx]
+		zone = raw[idx:]
 	}
 	ip := stdnet.ParseIP(host)
 	if ip == nil {
@@ -314,11 +324,18 @@ func normalizeIP(raw string) string {
 	if v4 := ip.To4(); v4 != nil {
 		return v4.String()
 	}
-	return ip.String()
+	return ip.String() + zone
+}
+
+func stripZone(ipStr string) string {
+	if idx := strings.IndexByte(ipStr, '%'); idx != -1 {
+		return ipStr[:idx]
+	}
+	return ipStr
 }
 
 func classifyIPVersion(ipStr string) IPVersion {
-	ip := stdnet.ParseIP(ipStr)
+	ip := stdnet.ParseIP(stripZone(ipStr))
 	if ip != nil && ip.To4() == nil {
 		return IPv6
 	}
@@ -326,7 +343,7 @@ func classifyIPVersion(ipStr string) IPVersion {
 }
 
 func classifyScope(ipStr string) BindingScope {
-	ip := stdnet.ParseIP(ipStr)
+	ip := stdnet.ParseIP(stripZone(ipStr))
 	if ip == nil {
 		if ipStr == "::" || ipStr == "0.0.0.0" || ipStr == "*" {
 			return ScopeWildcard

@@ -332,22 +332,18 @@ func TestSaveKeepsLegacyHistoryKey(t *testing.T) {
 	}
 }
 
-// Reload must fall back to defaults for keys absent from the file, not to Go
+// Load must fall back to defaults for keys absent from the file, not to Go
 // zero values. Decoding over a zero Config returned fps=0, max_width=0, etc.
-func TestReloadFallsBackToDefaults(t *testing.T) {
-	cfg := loadFrom(t, "theme = \"nord\"\n")
-	next, err := cfg.Reload()
-	if err != nil {
-		t.Fatalf("Reload: %v", err)
-	}
+func TestLoadFallsBackToDefaults(t *testing.T) {
+	next := loadFrom(t, "theme = \"nord\"\n")
 	if next.Theme != "nord" {
-		t.Errorf("reload lost the theme: %q", next.Theme)
+		t.Errorf("load lost the theme: %q", next.Theme)
 	}
 	if next.UI.FPS != 60 || next.UI.MaxWidth != 100 {
-		t.Errorf("reload zeroed ui defaults: fps=%d max_width=%d", next.UI.FPS, next.UI.MaxWidth)
+		t.Errorf("load zeroed ui defaults: fps=%d max_width=%d", next.UI.FPS, next.UI.MaxWidth)
 	}
 	if next.Interface != "auto" || next.Graph.Smoothing != 0.35 {
-		t.Errorf("reload zeroed core defaults: iface=%q smoothing=%v",
+		t.Errorf("load zeroed core defaults: iface=%q smoothing=%v",
 			next.Interface, next.Graph.Smoothing)
 	}
 }
@@ -428,5 +424,54 @@ func TestScaleModeAndUnsupportedScales(t *testing.T) {
 	cfg.Graph.Scale = "fixed"
 	if err := cfg.validate(); err == nil {
 		t.Fatal("graph.scale=fixed must warn: it has no runtime implementation")
+	}
+}
+
+func TestUnknownThemeWarnsAndFallsBack(t *testing.T) {
+	cfg := loadFrom(t, "theme = \"nteod\"\n")
+	if cfg.Theme != "atelier" {
+		t.Errorf("unknown theme fell back to %q, want atelier", cfg.Theme)
+	}
+	found := false
+	for _, w := range cfg.Warnings() {
+		if strings.Contains(w, "theme") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("warnings %v do not mention theme", cfg.Warnings())
+	}
+}
+
+func TestHugeWindowIsRejectedNotOverflowed(t *testing.T) {
+	cfg := loadFrom(t, "[graph]\nwindow = \"999999999999999999h\"\n")
+	if cfg.WindowSeconds() != 60 {
+		t.Errorf("huge window -> %d s, want fallback 60", cfg.WindowSeconds())
+	}
+}
+
+// A config file that fails to parse must never be overwritten by Save:
+// continuing with defaults and saving would destroy every valid setting.
+func TestSaveRefusedAfterParseFailure(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.toml")
+	body := "theme = \"nord\"\nthis is not = valid = toml [[[\n"
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FLOW_CONFIG", p)
+	cfg, err := Load()
+	if err == nil {
+		t.Fatal("expected a parse error")
+	}
+	if saveErr := Save(cfg); saveErr == nil {
+		t.Fatal("Save accepted a config whose load failed")
+	}
+	after, readErr := os.ReadFile(p)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(after) != body {
+		t.Errorf("config file was modified despite failed load:\n%s", after)
 	}
 }

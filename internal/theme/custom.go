@@ -39,7 +39,7 @@ func themesDir() (string, error) {
 	return dir, nil
 }
 
-func LoadCustomThemes() []Theme {
+func loadCustomThemes() []Theme {
 	dir, err := themesDir()
 	if err != nil {
 		return nil
@@ -49,6 +49,10 @@ func LoadCustomThemes() []Theme {
 		return nil
 	}
 	var result []Theme
+	seen := make(map[string]bool)
+	for _, b := range themes {
+		seen[b.Name] = true
+	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".toml") {
 			continue
@@ -57,6 +61,13 @@ func LoadCustomThemes() []Theme {
 		if err != nil {
 			continue
 		}
+		// A custom theme shadowing a built-in (or another custom) name is
+		// unreachable because lookups search built-ins first; skip it
+		// instead of listing a second row that can never be selected.
+		if seen[t.Name] {
+			continue
+		}
+		seen[t.Name] = true
 		result = append(result, t)
 	}
 	return result
@@ -101,16 +112,23 @@ func parseThemeFile(path string) (Theme, error) {
 		}
 		t.UploadStops[i] = c
 	}
+	// Fill any unspecified stops with the last specified one so a short
+	// gradient cannot render an accidental black segment or crest.
+	fillStops := func(stops *[5][3]uint8, n int) {
+		if n == 0 {
+			return
+		}
+		last := stops[n-1]
+		for i := n; i < 5; i++ {
+			stops[i] = last
+		}
+	}
+	fillStops(&t.DownloadStops, min(len(ct.Download), 5))
+	fillStops(&t.UploadStops, min(len(ct.Upload), 5))
 	t.DownloadBorderStart = t.DownloadStops[0]
 	t.DownloadBorderEnd = t.DownloadStops[3]
 	t.UploadBorderStart = t.UploadStops[0]
 	t.UploadBorderEnd = t.UploadStops[3]
-	t.LogoStops = [4][3]uint8{
-		t.DownloadStops[0],
-		t.DownloadStops[1],
-		t.UploadStops[0],
-		t.UploadStops[1],
-	}
 	return t, nil
 }
 

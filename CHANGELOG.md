@@ -1,3 +1,52 @@
+## [1.0.0] - 2026-12-08
+
+first stable release. dependency upgrades, correctness fixes for traffic
+accounting and configuration safety, and honest failure states throughout.
+
+### changed
+- Bubble Tea, Bubbles, and Lip Gloss move to their v2 releases
+  (`charm.land/bubbletea/v2`, `charm.land/bubbles/v2`,
+  `charm.land/lipgloss/v2`), and gopsutil moves to v4. rendering behavior,
+  keybindings, and the JSON schema are unchanged.
+- `--mini` and `--compact` now actually select those views; `--view` takes
+  precedence when combined. invalid `--view`, `--window`, and `--theme`
+  values warn on stderr instead of being silently ignored.
+- `--refresh` is clamped to the same 10ms–1m bounds as the config file.
+- `--width` now applies to `--tiny` output as well as `--format`.
+- the release workflow refuses to re-publish a version whose GitHub release
+  already exists, instead of overwriting its assets and checksums.
+- CI and release pins updated: `cachix/install-nix-action` v32.1.0 and
+  GoReleaser v2.20.5.
+
+### fixed
+- a stats file from a previous day no longer presents yesterday's totals as
+  today's.
+- daily totals no longer lose bytes accumulated before an interface switch.
+- automatic interface selection follows the busy link's rate after the
+  current interface's counter resets, instead of falling back to lifetime
+  totals. Windows loopback interfaces are excluded from auto-selection.
+- a config file that fails to parse is never overwritten by a later
+  settings or theme save; unknown theme names warn and fall back.
+- one-off CLI overrides (`--interface`, `--refresh`, `--bits`, ...) are no
+  longer written into the config file by an unrelated in-app save.
+- turning latency probes on in settings starts probing immediately;
+  multiple configured targets are probed in rotation, `--ping` overrides a
+  configured target list, and non-timeout failures are labeled "failed"
+  rather than "timeout".
+- process inspection reports permission limits instead of an empty success,
+  counts only live sockets, and times out after 4s instead of hanging.
+- truncating colored `--format` output with `--width` now closes the color
+  first; wide Unicode widths use go-runewidth; non-finite template values
+  render as 0 instead of `NaN`/`+Inf`. `--format` rate/byte helpers now use
+  the same binary (1024-based) units as the UI, so `{{rate .DownBps}}` and
+  `{{.Down}}` agree.
+- the reset confirmation and settings save errors are now visible in the UI.
+- port listing keeps IPv6 zones distinct and labels connected UDP client
+  sockets `CONNECTED` instead of `BOUND`.
+- custom themes that shadow a built-in name are skipped, short gradients
+  fill their remaining stops, and new theme files are picked up when the
+  theme picker opens.
+
 ## [0.4.4] - 2026-12-06
 
 reliability and polish release focused on connection inspection, interface

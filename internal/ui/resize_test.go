@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/programmersd21/flow/internal/history"
 )
@@ -211,7 +211,7 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 		for _, h := range heights {
 			m := baseModel(t, w, h)
 			m.refreshInterval = time.Second
-			out := m.View()
+			out := m.View().Content
 			lines := strings.Split(out, "\n")
 			if len(lines) > h {
 				t.Fatalf("%dx%d: View has %d lines", w, h, len(lines))

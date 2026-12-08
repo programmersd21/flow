@@ -27,27 +27,6 @@ type LUT struct {
 	Palette []string
 }
 
-// NewGradientLUT builds an N-step table interpolating start -> end in linear
-// RGB. N is clamped to a minimum of 2.
-func NewGradientLUT(start, end RGB, steps int) *LUT {
-	if steps < 2 {
-		steps = 2
-	}
-	table := make([]RGB, steps)
-	for i := range table {
-		t := float64(i) / float64(steps-1)
-		// Promote to float64 before subtracting: end.R-start.R is a uint8
-		// subtraction that wraps when end < start, which snapped a gradient
-		// from a bright stop back to a dark one at the midpoint.
-		table[i] = RGB{
-			R: uint8(math.Round(float64(start.R) + (float64(end.R)-float64(start.R))*t)),
-			G: uint8(math.Round(float64(start.G) + (float64(end.G)-float64(start.G))*t)),
-			B: uint8(math.Round(float64(start.B) + (float64(end.B)-float64(start.B))*t)),
-		}
-	}
-	return &LUT{Steps: table}
-}
-
 // Empty reports whether the LUT holds no colors at all.
 func (lut *LUT) Empty() bool {
 	return len(lut.Steps) == 0 && len(lut.Palette) == 0

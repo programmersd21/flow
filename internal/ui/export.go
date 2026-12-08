@@ -23,15 +23,21 @@ func stripANSISeq(s string) string {
 	var sb strings.Builder
 	sb.Grow(len(s))
 	for i := 0; i < len(s); i++ {
-		if s[i] == 0x1b {
-			j := i + 1
-			for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
-				j++
-			}
-			i = j
+		if s[i] != 0x1b {
+			sb.WriteByte(s[i])
 			continue
 		}
-		sb.WriteByte(s[i])
+		// Skip the whole sequence. A CSI sequence is ESC '[' plus parameter
+		// bytes (0x20-0x3f) up to a final byte (0x40-0x7e); '[' is itself in
+		// the final range, so stopping there would leak "[31m" into the
+		// plain-text export. Anything else is a two-byte escape.
+		i++
+		if i < len(s) && s[i] == '[' {
+			i++
+			for i < len(s) && (s[i] < 0x40 || s[i] > 0x7e) {
+				i++
+			}
+		}
 	}
 	return sb.String()
 }
@@ -40,7 +46,7 @@ func stripANSISeq(s string) string {
 // to the export dir, XDG pictures, or CWD. Never overwrites: a counter is
 // appended when the name is taken.
 func (m Model) exportSnapshot() (string, error) {
-	frame := m.View()
+	frame := m.View().Content
 	stamp := time.Now().Format("20060102-150405")
 
 	dir := m.cfg.Export.Dir

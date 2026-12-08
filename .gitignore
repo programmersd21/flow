@@ -1,6 +1,6 @@
 # .gitignore
 
-# ── Compiled binaries ──────────────────────────────────────────────────────
+# Compiled binaries
 /flow
 /flow.exe
 /bin/
@@ -13,15 +13,15 @@ coverage.txt
 coverage.html
 *.coverprofile
 
-# ── GoReleaser output ──────────────────────────────────────────────────────
+# GoReleaser output
 /dist/
 
-# ── Environment / secrets ─────────────────────────────────────────────────
+# Environment / secrets
 .env
 .env.local
 .envrc
 
-# ── OS cruft ──────────────────────────────────────────────────────────────
+# OS cruft
 .DS_Store
 .DS_Store?
 ._*
@@ -31,7 +31,7 @@ ehthumbs.db
 Thumbs.db
 desktop.ini
 
-# ── Editor / IDE ──────────────────────────────────────────────────────────
+# Editor / IDE
 .vscode/
 .idea/
 *.swp
@@ -39,9 +39,9 @@ desktop.ini
 *~
 .vim/
 
-# ── Nix ───────────────────────────────────────────────────────────────────
+# Nix
 /result
 
-# ── Go workspace ──────────────────────────────────────────────────────────
+# Go workspace
 go.work
 go.work.sum

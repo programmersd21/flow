@@ -6,20 +6,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
+	"image/color"
+	"strconv"
+
+	"github.com/charmbracelet/x/ansi"
 	"github.com/programmersd21/flow/internal/render"
 	"github.com/programmersd21/flow/internal/theme"
 )
 
-// ─── hero view ───────────────────────────────────────────────────────────────
-//
-// Layout (top to bottom):
-//   1. header:  flow v0.3.2  ............  ● iface · latency
-//   2. hero numbers: big digits download (left) / upload (right)
-//   3. mirrored braille waveform (down above axis, up below)
-//   4. time labels:  -60s ... now ▏
-//   5. stats row:  today totals, ping, top talker
-//   6. iface · status line + FROZEN footer (byte-identical to v0.3.1)
+// Hero view layout, top to bottom: a split header (wordmark left, interface
+// and latency right), big-digit numbers for download and upload, the mirrored
+// braille waveform with its time labels, a hairline, the summary rail (today
+// totals and top talker), a status line that only reports deviations from the
+// defaults, and the footer hints (locked byte-for-byte by
+// TestFooterGoldenContract).
 
 // heroHalfRows is the number of terminal rows per waveform half (down or up).
 func heroHalfRows(termH int) int {
@@ -137,8 +138,6 @@ func joinCentered(left, right []string, totalWidth int) []string {
 
 	return out
 }
-
-// ─── vertical scaling ───────────────────────────────────────────────────────
 
 // Vertical-axis compression exponents per scale mode (`S` cycles them).
 //
@@ -360,21 +359,20 @@ func hexToRGBRender(hex string) render.RGB {
 // are kept as indices; only "#rrggbb" values go down the RGB path.
 func flatLUT(style lipgloss.Style) *render.LUT {
 	col := theme.SubtleHex() // fallback, not a design color
-	if v, ok := style.GetForeground().(lipgloss.Color); ok {
-		col = string(v)
+	switch c := style.GetForeground().(type) {
+	case color.RGBA:
+		col = fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+	case lipgloss.RGBColor:
+		col = fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+	case ansi.BasicColor:
+		col = strconv.Itoa(int(c))
+	case ansi.IndexedColor:
+		col = strconv.Itoa(int(c))
 	}
 	if !strings.HasPrefix(col, "#") {
 		return &render.LUT{Palette: []string{col}}
 	}
 	return &render.LUT{Steps: []render.RGB{hexToRGBRender(col)}}
-}
-
-// dimHexStr scales a theme color toward black for fixed chrome tones
-// (gridline, peak line) so they track the active theme instead of being
-// hardcoded literals. Delegates to theme.DimColor, which is a no-op for ANSI
-// palette indices rather than mis-parsing them as hex into black.
-func dimHexStr(col string, f float64) string {
-	return theme.DimColor(col, f)
 }
 
 // tintRows colors uncolored fallback-glyph rows with a single mid tone.
@@ -390,8 +388,6 @@ func tintRows(rows []string, download bool) []string {
 	return out
 }
 
-// ─── waveform ───────────────────────────────────────────────────────────────
-
 // renderOpts bundles waveform options so the signature stays small.
 type renderOpts struct {
 	now                  time.Time
@@ -400,7 +396,6 @@ type renderOpts struct {
 	noAnim               bool
 	glow                 bool
 	ripple               bool
-	scaleMode            int
 	grid                 bool
 	glyphs               render.GlyphSet
 	colorCap             render.ColorCap
@@ -409,7 +404,7 @@ type renderOpts struct {
 
 // renderMirroredWave renders the mirrored braille waveform: download above
 // the center axis, upload below it. Samples must already be normalized to
-// [0,1] by the caller (single normalization point, shared with peak-hold).
+// [0,1] by the caller, who owns the single normalization point.
 func renderMirroredWave(normDown, normUp []float64, width, halfH int, o renderOpts) []string {
 	if width < 8 {
 		width = 8
@@ -461,7 +456,7 @@ func renderMirroredWave(normDown, normUp []float64, width, halfH int, o renderOp
 					brightenNowColumn(c, downLUT, false)
 				}
 				if o.ripple && !o.noAnim && !o.rippleDown.IsZero() {
-					applyRipple(c, o.now.Sub(o.rippleDown), downLUT, false)
+					applyRipple(c, o.now.Sub(o.rippleDown), downLUT)
 				}
 			}
 			lines = append(lines, c.RenderLinesCap(o.colorCap)...)
@@ -493,7 +488,7 @@ func renderMirroredWave(normDown, normUp []float64, width, halfH int, o renderOp
 					brightenNowColumn(c, upLUT, true)
 				}
 				if o.ripple && !o.noAnim && !o.rippleUp.IsZero() {
-					applyRipple(c, o.now.Sub(o.rippleUp), upLUT, true)
+					applyRipple(c, o.now.Sub(o.rippleUp), upLUT)
 				}
 			}
 			lines = append(lines, c.RenderLinesCap(o.colorCap)...)
@@ -565,7 +560,9 @@ func brightenNowColumn(c *render.Canvas, lut *render.LUT, inverted bool) {
 // Because of that it defaults to OFF; `G` turns it on for sparse traffic.
 func drawGridlines(c *render.Canvas, inverted bool) {
 	const frac = 0.5
-	dim := dimHexStr(theme.SubtleHex(), 0.5)
+	// Dimmed toward black so the rule tracks the theme; DimColor leaves ANSI
+	// palette indices unchanged rather than mis-parsing them as hex.
+	dim := theme.DimColor(theme.SubtleHex(), 0.5)
 	totalRows := 4 * c.H
 	var y int
 	if !inverted {
@@ -586,40 +583,10 @@ func drawGridlines(c *render.Canvas, inverted bool) {
 	}
 }
 
-// cellHasDot checks the exact dot (not just any dot in the cell).
-func cellHasDot(c *render.Canvas, x, y int) bool {
-	r := c.Cell(x/2, y/4)
-	if r == ' ' {
-		return false
-	}
-	val := int(r) - 0x2800
-	dx, dy := x%2, y%4
-	var mask int
-	switch {
-	case dx == 0 && dy == 0:
-		mask = 0x01
-	case dx == 0 && dy == 1:
-		mask = 0x02
-	case dx == 0 && dy == 2:
-		mask = 0x04
-	case dx == 0 && dy == 3:
-		mask = 0x40
-	case dx == 1 && dy == 0:
-		mask = 0x08
-	case dx == 1 && dy == 1:
-		mask = 0x10
-	case dx == 1 && dy == 2:
-		mask = 0x20
-	default:
-		mask = 0x80
-	}
-	return val&mask != 0
-}
-
 // applyRipple overlays a soft gaussian lift traveling leftward for ~400ms.
 // It starts a few columns behind the edge: painting the newest columns here is
 // what produced 3-4 over-bright dots on both crests in every view.
-func applyRipple(c *render.Canvas, elapsed time.Duration, lut *render.LUT, inverted bool) {
+func applyRipple(c *render.Canvas, elapsed time.Duration, lut *render.LUT) {
 	if elapsed < 0 || elapsed > 400*time.Millisecond || lut == nil || lut.Empty() {
 		return
 	}
@@ -639,7 +606,7 @@ func applyRipple(c *render.Canvas, elapsed time.Duration, lut *render.LUT, inver
 				hasDot := false
 				for dy := 0; dy < 4 && !hasDot; dy++ {
 					for dx := 0; dx < 2 && !hasDot; dx++ {
-						if cellHasDot(c, cx*2+dx, cy*4+dy) {
+						if c.HasDot(cx*2+dx, cy*4+dy) {
 							hasDot = true
 						}
 					}
@@ -650,7 +617,6 @@ func applyRipple(c *render.Canvas, elapsed time.Duration, lut *render.LUT, inver
 			}
 		}
 	}
-	_ = inverted
 }
 
 // renderAxisRow renders the shared centre axis. It is intentionally the
@@ -775,7 +741,11 @@ func renderHeroHeader(m Model, width int) string {
 
 	switch {
 	case m.rates.pingFailed && m.pingTarget() != "":
-		parts = append(parts, theme.Dim().Render("timeout"))
+		if m.rates.pingTimeout {
+			parts = append(parts, theme.Dim().Render("timeout"))
+		} else {
+			parts = append(parts, theme.Dim().Render("failed"))
+		}
 	case m.rates.pingLatency > 0:
 		ms := m.rates.pingLatency.Seconds() * 1000
 		parts = append(parts, latencyStyle(ms).Render(fmt.Sprintf("%.0fms", ms)))
@@ -863,9 +833,9 @@ func miniContentLines(m Model, contentW, termH int) []string {
 		renderOpts{
 			now: now, filter: m.displayFilter,
 			rippleDown: m.rippleDownAt, rippleUp: m.rippleUpAt, noAnim: m.noAnim,
-			glow:      m.cfg.GlowEnabled(),
-			ripple:    m.cfg.RippleEnabled(),
-			scaleMode: m.scaleMode, grid: m.showGrid && m.cfg.GridlinesEnabled(),
+			glow:   m.cfg.GlowEnabled(),
+			ripple: m.cfg.RippleEnabled(),
+			grid:   m.showGrid && m.cfg.GridlinesEnabled(),
 			glyphs: m.glyphSet, colorCap: m.colorCap, gradient: m.cfg.GradientEnabled(),
 		},
 	)...)
@@ -879,7 +849,7 @@ func miniContentLines(m Model, contentW, termH int) []string {
 
 // heroContentLines builds the full hero view content.
 // The final lines are the standard footer rows; h can hide them for clean captures.
-func heroContentLines(m Model, contentW, termW, termH int) []string {
+func heroContentLines(m Model, contentW, termH int) []string {
 	halfH := heroHalfRows(termH)
 
 	// Budget: header(1) + gap(1) + digits(6) + gap(1) + wave(2*halfH+1)
@@ -901,13 +871,11 @@ func heroContentLines(m Model, contentW, termW, termH int) []string {
 
 	lines := make([]string, 0, termH)
 
-	// ── 1. Header ──
 	if !m.hideChrome {
 		lines = append(lines, renderHeroHeader(m, contentW))
 		lines = append(lines, GapRow)
 	}
 
-	// ── 2. Hero numbers ──
 	// Captions use the same hue as their number, dimmed. Coloring both
 	// number and caption ties them together and adds the color the screen
 	// needs; leaving the caption grey made it read as unrelated chrome.
@@ -940,7 +908,6 @@ func heroContentLines(m Model, contentW, termW, termH int) []string {
 	}
 	lines = append(lines, GapRow)
 
-	// ── 3. Mirrored waveform ──
 	downSamples := m.windowedSamples(m.downHist)
 	upSamples := m.windowedSamples(m.upHist)
 	// Display-side EMA smoothing (raw samples stay raw for peaks/JSON/totals).
@@ -957,8 +924,8 @@ func heroContentLines(m Model, contentW, termW, termH int) []string {
 	if !m.nowOverride.IsZero() {
 		now = m.nowOverride
 	}
-	// Normalize against the ceiling here so the peak-hold line and the fill
-	// share the exact same mapping.
+	// Normalize against the ceiling here, in the caller, so both waveform
+	// halves share one mapping.
 	normDown := normalizeSamples(downSamples, downCeil, expo)
 	normUp := normalizeSamples(upSamples, upCeil, expo)
 	waveLines := renderMirroredWave(
@@ -966,9 +933,9 @@ func heroContentLines(m Model, contentW, termW, termH int) []string {
 		renderOpts{
 			now: now, filter: m.displayFilter,
 			rippleDown: m.rippleDownAt, rippleUp: m.rippleUpAt, noAnim: m.noAnim,
-			glow:      m.cfg.GlowEnabled(),
-			ripple:    m.cfg.RippleEnabled(),
-			scaleMode: m.scaleMode, grid: m.showGrid && m.cfg.GridlinesEnabled(),
+			glow:   m.cfg.GlowEnabled(),
+			ripple: m.cfg.RippleEnabled(),
+			grid:   m.showGrid && m.cfg.GridlinesEnabled(),
 			glyphs: m.glyphSet, colorCap: m.colorCap, gradient: m.cfg.GradientEnabled(),
 		},
 	)
@@ -980,16 +947,13 @@ func heroContentLines(m Model, contentW, termW, termH int) []string {
 	lines = append(lines, renderTimeLabels(contentW, windowSecs))
 	lines = append(lines, GapRow)
 
-	// ── 4. Separator, then every summary stat below it ──
 	// A single hairline divides the live graph from the readouts, so the eye
 	// stops treating the numbers as part of the waveform.
 	lines = append(lines, theme.TextDim().Render(strings.Repeat("─", contentW)))
 
-	// ── 5. Stats row ──
 	lines = append(lines, renderHeroStats(m, contentW))
 	lines = append(lines, GapRow)
 
-	// ── 6. Status line ──
 	// The header already shows interface and latency, so this row reports only
 	// deviations from the defaults. Emitting "wlan0" here repeated the header
 	// verbatim; emitting an empty row wasted a line.
@@ -1022,7 +986,6 @@ func heroContentLines(m Model, contentW, termW, termH int) []string {
 		lines = append(lines, GapRow)
 	}
 
-	// ── 7. footer ──
 	if m.hideChrome {
 		return lines
 	}
@@ -1049,6 +1012,5 @@ func heroContentLines(m Model, contentW, termW, termH int) []string {
 	lines = append(lines, footerStyle.Render(strings.Join(appHints, " · ")))
 	lines = append(lines, footerStyle.Render(strings.Join(linkHints, " · ")))
 
-	_ = termW
 	return lines
 }

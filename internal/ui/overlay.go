@@ -1,9 +1,10 @@
 package ui
 
 import (
+	"image/color"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 // overlayBox draws a modal overlay and guarantees two things that every
@@ -19,7 +20,7 @@ import (
 // On a terminal too small for a bordered box (fewer than about 6 columns), the
 // rows are returned without a frame rather than drawing an overlay that cannot
 // fit.
-func overlayBox(rows []string, border lipgloss.Color, termW, termH int) string {
+func overlayBox(rows []string, border color.Color, termW, termH int) string {
 	if termW <= 0 {
 		termW = 80
 	}

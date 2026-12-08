@@ -11,17 +11,23 @@ import (
 	"github.com/programmersd21/flow/internal/sampler"
 )
 
-func TestPadOrTruncateCountsTerminalCells(t *testing.T) {
-	for _, in := range []string{"abc", "网络", "e\u0301", "\x1b[31mred\x1b[0m"} {
-		got := padOrTruncate(in, 10)
-		if w := format.VisibleWidth(got); w != 10 {
-			t.Errorf("padOrTruncate(%q) width = %d, want 10 (got %q)", in, w, got)
+func TestPadToWidthCountsTerminalCells(t *testing.T) {
+	// Padding is counted in terminal cells, not runes: wide runes take two
+	// cells, combining marks none, and ANSI escapes none.
+	for _, tc := range []struct{ in, want string }{
+		{"abc", "abc       "},
+		{"网络", "网络      "},
+		{"e\u0301", "e\u0301         "},
+		{"\x1b[31mred\x1b[0m", "\x1b[31mred\x1b[0m       "},
+	} {
+		if got := format.PadToWidth(tc.in, 10); got != tc.want {
+			t.Errorf("PadToWidth(%q, 10) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
-	if got := padOrTruncate("abcdefghijkl", 6); got != "abcdef" {
+	if got := format.PadToWidth("abcdefghijkl", 6); got != "abcdef" {
 		t.Errorf("truncation = %q, want abcdef", got)
 	}
-	if got := padOrTruncate("网络abc", 5); got != "网络a" {
+	if got := format.PadToWidth("网络abc", 5); got != "网络a" {
 		t.Errorf("wide truncation = %q, want 网络a", got)
 	}
 }

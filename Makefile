@@ -56,7 +56,7 @@ INSTALL_DST := $(DEST_BIN_DIR)$(SEP)$(BINARY)
 LINT_VERSION := v2.15.0
 GOLANGCI_LINT ?= $(shell command -v golangci-lint 2>/dev/null || echo $(shell go env GOPATH)/bin/golangci-lint)
 
-.PHONY: all build install uninstall run test vet lint lint-optional tidy clean demo check dev-check bench cross fuzz smoke help
+.PHONY: all build install uninstall run test vet lint lint-optional tidy clean demo check dev-check bench cross fuzz smoke docs-check help
 
 all: build
 
@@ -98,7 +98,7 @@ tidy:
 clean:
 	$(RMDIR) $(BUILDDIR)
 
-## demo: generate assets/demo.gif with VHS
+## demo: generate assets/demo.gif with VHS (needs vhs and ttyd on PATH)
 demo: build
 	vhs demo.tape
 	@if command -v gifsicle >/dev/null 2>&1; then \
@@ -106,7 +106,7 @@ demo: build
 		gifsicle -O3 --colors 256 --lossy=80 -o assets/demo.gif assets/demo.gif; \
 		ls -lh assets/demo.gif; \
 	else \
-		echo "install gifsicle for further optimization: brew install gifsicle"; \
+		echo "install gifsicle for a smaller gif: brew install gifsicle"; \
 	fi
 
 ## check: the strict quality gate. fails on the first problem, and fails
@@ -130,6 +130,10 @@ fmt-check:
 		echo "not gofmt'd:"; echo "$$out"; \
 		gofmt -d $$out; exit 1; \
 	fi
+
+## docs-check: verify internal markdown links, anchors, and images
+docs-check:
+	python3 scripts/check-docs-links.py
 
 ## vet: run go vet
 vet:
@@ -180,20 +184,21 @@ race:
 fuzz:
 	go test ./internal/ui -run '^$$' -fuzz FuzzHeroLayout -fuzztime 15s
 	go test ./internal/ui -run '^$$' -fuzz FuzzSplitHeroNumber -fuzztime 15s
+	go test ./internal/ui -run '^$$' -fuzz FuzzFormatBytes -fuzztime 15s
 	go test ./internal/ui -run '^$$' -fuzz FuzzTruncate -fuzztime 15s
 
 ## bench: run the benchmarks (compare with -count=6 and benchstat)
 bench:
 	go test -run '^$$' -bench . -benchmem ./...
 
-## cross: cross-compile the release targets CGO-free
+## cross: cross-compile the release targets CGO-free (version injected like release builds)
 cross:
-	CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -o bin/flow-linux-amd64   ./cmd/flow
-	CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -o bin/flow-linux-arm64   ./cmd/flow
-	CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -o bin/flow-darwin-amd64  ./cmd/flow
-	CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -o bin/flow-darwin-arm64  ./cmd/flow
-	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o bin/flow-windows-amd64.exe ./cmd/flow
-	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -o bin/flow-windows-arm64.exe ./cmd/flow
+	CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build $(GOFLAGS) $(LDFLAGS) -o bin/flow-linux-amd64   ./cmd/flow
+	CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build $(GOFLAGS) $(LDFLAGS) -o bin/flow-linux-arm64   ./cmd/flow
+	CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build $(GOFLAGS) $(LDFLAGS) -o bin/flow-darwin-amd64  ./cmd/flow
+	CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build $(GOFLAGS) $(LDFLAGS) -o bin/flow-darwin-arm64  ./cmd/flow
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build $(GOFLAGS) $(LDFLAGS) -o bin/flow-windows-amd64.exe ./cmd/flow
+	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build $(GOFLAGS) $(LDFLAGS) -o bin/flow-windows-arm64.exe ./cmd/flow
 
 ## smoke: exercise the real binary the way scripts use it
 smoke: build

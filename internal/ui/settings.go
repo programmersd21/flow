@@ -4,7 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/programmersd21/flow/internal/config"
 	"github.com/programmersd21/flow/internal/theme"
@@ -92,16 +93,23 @@ func settingsItems() []settingItem {
 	}
 }
 
-func (m *Model) toggleSetting(idx int) {
+func (m *Model) toggleSetting(idx int) tea.Cmd {
 	items := settingsItems()
 	if idx < 0 || idx >= len(items) {
-		return
+		return nil
 	}
-	items[idx].set(m, !items[idx].get(*m))
-	if err := config.Save(m.cfg); err != nil {
+	wasOn := items[idx].get(*m)
+	items[idx].set(m, !wasOn)
+	if err := config.Save(m.saveConfig()); err != nil {
 		m.over.toast = "settings not saved: " + err.Error()
 		m.over.toastAt = time.Now()
 	}
+	// Turning latency probes on must start the probe chain now: nothing
+	// else re-arms it, and the readout would sit on "measuring" forever.
+	if items[idx].name == "ping" && !wasOn {
+		return m.quickPing()
+	}
+	return nil
 }
 
 // renderSettings draws a compact, keyboard-driven menu. It reuses overlayBox
@@ -149,7 +157,12 @@ func renderSettings(m Model) string {
 	}
 
 	if !m.hideChrome {
-		rows = append(rows, "", "  "+theme.Dim().Render("changes are saved to your config"))
+		rows = append(rows, "")
+		if m.over.toast != "" {
+			rows = append(rows, "  "+theme.BadStyle().Render(m.over.toast))
+		} else {
+			rows = append(rows, "  "+theme.Dim().Render("changes are saved to your config"))
+		}
 	}
 	return centerFrame(overlayBox(rows, lipgloss.Color(theme.GetBorderColor()), w, h), w, h)
 }

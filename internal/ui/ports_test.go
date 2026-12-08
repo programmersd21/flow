@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/programmersd21/flow/internal/ports"
 	"github.com/programmersd21/flow/internal/theme"
 )
@@ -29,13 +29,13 @@ func sendKey(m Model, k string) Model {
 	var msg tea.KeyMsg
 	switch k {
 	case "esc":
-		msg = tea.KeyMsg{Type: tea.KeyEscape}
+		msg = tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "enter":
-		msg = tea.KeyMsg{Type: tea.KeyEnter}
+		msg = tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "backspace":
-		msg = tea.KeyMsg{Type: tea.KeyBackspace}
+		msg = tea.KeyPressMsg{Code: tea.KeyBackspace}
 	default:
-		msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+		msg = tea.KeyPressMsg{Text: string(k), Code: rune(k[0])}
 	}
 	next, _ := m.Update(msg)
 	return next.(Model)
@@ -69,7 +69,7 @@ func TestOpenPortsOverlayKeyFlow(t *testing.T) {
 	m2, _ := m.Update(portsLoadedMsg{gen: m.over.portsGen, result: res, err: err})
 	m = m2.(Model)
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "8080") || !strings.Contains(view, "nginx") {
 		t.Errorf("expected port 8080 and nginx in view, got:\n%s", view)
 	}
@@ -94,7 +94,7 @@ func TestOpenPortsOverlayKeyFlow(t *testing.T) {
 	if m.over.portsFilter != "nginx" {
 		t.Errorf("portsFilter = %q, want nginx", m.over.portsFilter)
 	}
-	view = m.View()
+	view = m.View().Content
 	if !strings.Contains(view, "8080") || strings.Contains(view, "5353") {
 		t.Errorf("filter 'nginx' should show 8080 and hide 5353, got:\n%s", view)
 	}
@@ -140,7 +140,7 @@ func TestOpenPortsErrorAndEmptyStates(t *testing.T) {
 
 	m2, _ := m.Update(portsLoadedMsg{gen: m.over.portsGen, err: errors.New("permission denied")})
 	m = m2.(Model)
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "failed to read open ports") {
 		t.Errorf("expected error state in view, got:\n%s", view)
 	}
@@ -150,8 +150,8 @@ func TestOpenPortsErrorAndEmptyStates(t *testing.T) {
 
 	m2, _ = m.Update(portsLoadedMsg{gen: m.over.portsGen, result: ports.Result{}})
 	m = m2.(Model)
-	if !strings.Contains(m.View(), "no open ports found") {
-		t.Errorf("expected empty state in view, got:\n%s", m.View())
+	if !strings.Contains(m.View().Content, "no open ports found") {
+		t.Errorf("expected empty state in view, got:\n%s", m.View().Content)
 	}
 }
 
@@ -215,7 +215,7 @@ func TestOpenPortsRefreshErrorKeepsStaleRows(t *testing.T) {
 	m.over.portsErr = errors.New("permission denied")
 	m.over.portsLoading = false
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "refresh failed") {
 		t.Errorf("expected stale-refresh warning, got:\n%s", view)
 	}
@@ -237,7 +237,7 @@ func TestOpenPortsResponsiveAndThemes(t *testing.T) {
 	for _, sz := range [][2]int{{30, 10}, {60, 18}, {120, 40}} {
 		m2, _ := m.Update(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
 		m = m2.(Model)
-		out := m.View()
+		out := m.View().Content
 		if out == "" {
 			t.Errorf("empty view at %dx%d", sz[0], sz[1])
 		}
@@ -245,7 +245,7 @@ func TestOpenPortsResponsiveAndThemes(t *testing.T) {
 
 	for _, th := range theme.ListThemes() {
 		theme.SetTheme(th.Name)
-		if out := m.View(); out == "" {
+		if out := m.View().Content; out == "" {
 			t.Errorf("empty view for theme %s", th.Name)
 		}
 	}

@@ -1,42 +1,31 @@
-<!--
-  Pull Request — flow
-  Thank you for contributing! Please fill in the relevant sections below.
-  Delete sections that do not apply.
--->
-
 ## Summary
 
-<!--
-  What does this PR do? One paragraph. Link the issue it closes if applicable.
-  Closes #XXX
--->
+What does this PR do, and why? Link the issue it closes if applicable
+(`Closes #123`).
 
 ## Type of change
 
-- [ ] Bug fix (non-breaking change that fixes an issue)
-- [ ] New feature (non-breaking change that adds functionality)
-- [ ] Breaking change (fix or feature that changes existing behaviour)
+- [ ] Bug fix
+- [ ] New feature
 - [ ] Refactor / internal cleanup (no user-visible change)
 - [ ] Documentation / comments only
+- [ ] Breaking change (flag, key, config, JSON, or layout behavior)
 
 ## Checklist
 
-- [ ] `make check` passes locally with zero warnings (`make fmt && make vet && make lint && make test`)
-- [ ] New or changed behaviour is covered by tests where practical
-- [ ] Public API changes are reflected in documentation / comments
-- [ ] This change is consistent with the project philosophy: one metric, one screen, zero configuration — see the [Philosophy section in the README](../README.md#philosophy)
+- [ ] `make check` passes (gofmt check, vet, pinned lint, tests, race, build)
+- [ ] `make smoke` passes for CLI-affecting changes
+- [ ] Tests cover new or changed behavior where practical
+- [ ] Docs updated in the same PR where behavior changed (`README.md`, `docs/`, `CHANGELOG.md`)
+- [ ] Golden files regenerated only for intentional layout changes, called out below
 
 ## Testing done
 
-<!--
-  Describe what you tested and on which platform(s).
-  e.g. "Built and ran on macOS 14 (Apple Silicon) and Ubuntu 22.04 x86_64."
-  For non-interactive changes, describe which unit/integration tests cover it.
--->
+Commands you ran and platforms you tried, for example:
+"make check and make smoke on Linux amd64; eyeballed hero/settings/ports
+in tmux at 118x38."
 
 ## Screenshots / recordings
 
-<!--
-  For any visual change, attach a screenshot or terminal recording.
-  Not required for docs or internal refactors.
--->
+For visual changes, attach a screenshot or terminal recording. Not needed
+for docs-only or internal refactors.

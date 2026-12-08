@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	gnet "github.com/shirou/gopsutil/v3/net"
+	gnet "github.com/shirou/gopsutil/v4/net"
 )
 
 // Snapshot is a point-in-time reading of one interface's byte counters.
@@ -79,17 +79,16 @@ func (c *Collector) Read() (Snapshot, error) {
 	if c.iface != "auto" {
 		for _, s := range stats {
 			if s.Name == c.iface {
-				c.prev[s.Name] = counter{bytes: s.BytesRecv + s.BytesSent}
 				return Snapshot{Interface: s.Name, RxBytes: s.BytesRecv, TxBytes: s.BytesSent}, nil
 			}
 		}
 		return Snapshot{}, fmt.Errorf("collector: interface %q not found%s",
-			c.iface, availableList(stats))
+			c.iface, availableSuffix(counterNames(stats)))
 	}
 
 	name, rx, tx := c.pickAuto(stats)
 	if name == "" {
-		return Snapshot{}, fmt.Errorf("collector: no usable network interface found (only loopback and virtual interfaces are up)")
+		return Snapshot{}, fmt.Errorf("collector: no usable network interface found (only loopback and virtual interfaces were found)")
 	}
 	return Snapshot{Interface: name, RxBytes: rx, TxBytes: tx}, nil
 }
@@ -204,6 +203,23 @@ func (c *Collector) pickAuto(stats []gnet.IOCountersStat) (string, uint64, uint6
 		}
 	}
 
+	// The incumbent has no usable rate this interval (its counter reset, it
+	// vanished, or it was just switched in): rank the interfaces that do
+	// have rates by rate instead of falling back to lifetime totals, which
+	// would resurrect a long-idle link with a big lifetime total.
+	if len(rates) > 0 {
+		bestName, bestRate := "", 0.0
+		for name, r := range rates {
+			if r > bestRate || (r == bestRate && (bestName == "" || name < bestName)) {
+				bestName, bestRate = name, r
+			}
+		}
+		if bestName != "" {
+			c.current = bestName
+			return countersFor(candidates, bestName)
+		}
+	}
+
 	best := pickBest(candidates)
 	if best == nil {
 		return "", 0, 0
@@ -222,29 +238,34 @@ func countersFor(candidates []gnet.IOCountersStat, name string) (string, uint64,
 	return "", 0, 0
 }
 
-// availableList renders the usable interfaces for an error message, so a typo
-// in --interface is immediately correctable.
-func availableList(stats []gnet.IOCountersStat) string {
+// counterNames extracts the interface names from counter stats.
+func counterNames(stats []gnet.IOCountersStat) []string {
 	names := make([]string, 0, len(stats))
 	for _, s := range stats {
 		names = append(names, s.Name)
 	}
+	return names
+}
+
+// availableSuffix renders the usable interfaces for an error message, so a
+// typo in --interface is immediately correctable.
+func availableSuffix(names []string) string {
 	if len(names) == 0 {
 		return ""
 	}
-	sort.Strings(names)
-	return "\n\navailable interfaces:\n  " + strings.Join(names, "\n  ")
+	sorted := make([]string, len(names))
+	copy(sorted, names)
+	sort.Strings(sorted)
+	return "\n\navailable interfaces:\n  " + strings.Join(sorted, "\n  ")
 }
 
+// Interfaces returns the sorted names of every interface the OS reports.
 func Interfaces() ([]string, error) {
 	stats, err := gnet.IOCounters(true)
 	if err != nil {
 		return nil, fmt.Errorf("collector: read interface counters: %w", err)
 	}
-	names := make([]string, 0, len(stats))
-	for _, s := range stats {
-		names = append(names, s.Name)
-	}
+	names := counterNames(stats)
 	sort.Strings(names)
 	return names, nil
 }
@@ -257,6 +278,9 @@ type InterfaceDetail struct {
 	Mtu          int
 }
 
+// InterfaceDetails returns addresses, hardware address, link state, and MTU
+// for one interface. The link is reported up only when the OS flags include
+// "up"; any other flag combination does not imply a live link.
 func InterfaceDetails(name string) (*InterfaceDetail, error) {
 	interfaces, err := gnet.Interfaces()
 	if err != nil {
@@ -283,19 +307,11 @@ func InterfaceDetails(name string) (*InterfaceDetail, error) {
 		}
 		return detail, nil
 	}
-	return nil, fmt.Errorf("collector: interface %q not found%s", name, availableNames(interfaces))
-}
-
-func availableNames(interfaces []gnet.InterfaceStat) string {
-	if len(interfaces) == 0 {
-		return ""
-	}
 	names := make([]string, 0, len(interfaces))
 	for _, i := range interfaces {
 		names = append(names, i.Name)
 	}
-	sort.Strings(names)
-	return "\n\navailable interfaces:\n  " + strings.Join(names, "\n  ")
+	return nil, fmt.Errorf("collector: interface %q not found%s", name, availableSuffix(names))
 }
 
 // pickBest ranks by lifetime totals. It is the tie-break for the first read,
@@ -321,6 +337,9 @@ func pickBest(stats []gnet.IOCountersStat) *gnet.IOCountersStat {
 func isVirtual(name string) bool {
 	switch name {
 	case "lo", "lo0":
+		return true
+	}
+	if strings.Contains(strings.ToLower(name), "loopback") {
 		return true
 	}
 	for _, p := range virtualPrefixes {

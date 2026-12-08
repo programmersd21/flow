@@ -1,0 +1,81 @@
+name: Bug report
+description: Report something broken or unexpected
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Precise reproduction steps and your
+        environment make bugs much faster to fix. For security issues,
+        please follow [SECURITY.md](../../SECURITY.md) instead of filing
+        a public report.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the incorrect behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: How to reproduce
+      description: Steps, exact commands or keys pressed, and what you observed.
+      placeholder: |
+        1. Run `flow --interface ...`
+        2. Press '...'
+        3. See error
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal
+      description: Terminal emulator and multiplexer, if any.
+      placeholder: "Ghostty, iTerm2, Windows Terminal, tmux 3.4"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: flow version
+      description: Output of `flow --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation method
+      options:
+        - Homebrew
+        - AUR (Arch Linux)
+        - Nix
+        - go install
+        - Prebuilt binary from GitHub releases
+        - Built from source
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Screenshots, recordings, and additional context
+      description: Terminal recordings help a lot for rendering bugs. The `s` snapshot key exports the current frame.

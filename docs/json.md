@@ -1,11 +1,14 @@
 # JSON output
 
-`flow` exposes two machine-readable modes. Both are stable: field names, types,
-and units do not change within a major version.
+`flow` exposes two machine-readable modes. Both emit exactly the same
+ten-field schema, and the schema is stable: field names, types, and units
+do not change within a major version.
 
-## `--once --json`
+- `--once --json`: one object on stdout, then exit.
+- `--json-stream`: one object per line (JSON Lines), continuously, until
+  interrupted.
 
-Emits a single JSON object on stdout, then exits.
+## Example
 
 ```json
 {
@@ -17,53 +20,68 @@ Emits a single JSON object on stdout, then exits.
   "download_human": "2.3 MB/s",
   "upload_human": "190 KB/s",
   "peak_down_bps": 2410000,
-  "peak_up_bps": 2410000,
+  "peak_up_bps": 1250000,
   "unit_display": "MB/s"
 }
 ```
 
-### Contract
+A real `--json-stream` line looks like this (numbers are floats):
+
+```jsonl
+{"status":"ok","timestamp":"2026-12-08T10:19:17.202252604Z","interface":"wlan0","download_bps":87359.56,"upload_bps":1641711.83,"download_human":"85 KB/s","upload_human":"1.6 MB/s","peak_down_bps":135358.55,"peak_up_bps":3283404.99,"unit_display":"KB/s"}
+```
+
+## Contract
 
 | field | type | units | notes |
 | ----- | ---- | ----- | ----- |
-| `status` | string | — | `"ok"` on success |
+| `status` | string | | always `"ok"` on success |
 | `timestamp` | string | RFC 3339Nano, UTC (`Z` suffix) | when the sample was taken |
-| `interface` | string | — | interface the rates were read from; empty only if unavailable |
-| `download_bps` | number | **bytes per second** | never negative |
-| `upload_bps` | number | **bytes per second** | never negative |
-| `download_human` | string | — | preformatted for display, with `--bits` applied |
-| `upload_human` | string | — | preformatted for display |
-| `peak_down_bps` | number | bytes per second | highest rate observed since this process started |
-| `peak_up_bps` | number | bytes per second | highest rate observed since this process started |
-| `unit_display` | string | — | unit of `download_human`/`upload_human` |
+| `interface` | string | | interface the rates were read from |
+| `download_bps` | number | bytes per second | never negative |
+| `upload_bps` | number | bytes per second | never negative |
+| `download_human` | string | | preformatted rate, with `--bits` applied |
+| `upload_human` | string | | preformatted rate, with `--bits` applied |
+| `peak_down_bps` | number | bytes per second | highest download rate since this process started |
+| `peak_up_bps` | number | bytes per second | highest upload rate since this process started |
+| `unit_display` | string | | unit of the `*_human` strings (for example `MB/s`, or `Mb/s` with `--bits`) |
 
-**Rates are always bytes per second** unless `--bits` is passed, in which case
-`download_bps`/`upload_bps` remain bytes per second and only the `*_human`
-strings switch to bit units (`Kb/s`, `Mb/s`, …). Consumers that want one
-unambiguous unit should read the numeric fields.
+Rules worth knowing:
 
-All fields are always present. Values are never negative and never `null`.
+- **Numeric rates are always bytes per second.** With `--bits`,
+  `download_bps`/`upload_bps` stay in bytes; only the `*_human` strings
+  switch to bit units (`Kb/s`, `Mb/s`, ...). Read the numeric fields if you
+  want one unambiguous unit.
+- All ten fields are always present in every object. Values are never
+  negative and never `null`.
+- Peaks are per-process. `--once` covers the two startup samples the
+  process took (the first establishes the counter baseline, the second
+  carries a real delta). `--json-stream` peaks grow monotonically across
+  the stream.
+- Timestamps are always UTC RFC 3339Nano with a `Z` suffix, never local
+  time.
 
-### Errors
+## Errors and exit codes
 
-A failure writes a message to **stderr** and exits non-zero. stdout stays empty,
-so a consumer never has to distinguish "no output" from "valid empty document".
+One-shot modes (`--once --json` included) are all-or-nothing:
 
-## `--json-stream`
+- Success: exit `0`, one JSON object on stdout.
+- No readable sample within the startup timeout (3 seconds of retries):
+  exit `1`, nothing on stdout, and a diagnostic on stderr naming the
+  interface and listing the available ones.
+- Template/flag errors exit `2` (see `--format` in
+  [integrations](integrations.md)).
 
-Emits one JSON object per line (JSON Lines), continuously, until interrupted.
+`--json-stream` behaves differently by design:
 
-```jsonl
-{"status":"ok","timestamp":"...","interface":"wlan0","download_bps":2410000, ...}
-{"status":"ok","timestamp":"...","interface":"wlan0","download_bps":2388000, ...}
-```
+- Transient read failures are reported on stderr
+  (`flow: transient read error: ...`) and the stream continues with the
+  next sample. Every stdout line stays one clean JSON object.
+- The stream runs until interrupted (for example `ctrl+c` or SIGTERM) or a
+  write to stdout fails, in which case it stops with a note on stderr.
 
-Each line is a complete JSON object with exactly the same schema as
-`--once --json` (all ten fields, same types). For a one-shot mode like
-`--once`, the peak values cover the two startup samples the process actually
-took; for `--json-stream` they are the running peak across the stream.
-Lines are written as samples arrive, so `--json-stream` is meant to be piped;
-it does not exit on its own. Use `--once --json` for a snapshot.
+Consumers can therefore rely on: `"no output"` never means "empty
+document"; every line either parses as the full schema or does not exist.
 
 ## Usage
 
@@ -74,11 +92,21 @@ flow --once --json | jq -r '.download_bps'
 # bits instead of bytes in the human strings
 flow --once --json --bits | jq -r '.download_human'
 
-# follow the stream
+# a specific interface
+flow --once --json --interface wlan0 | jq -r '.interface'
+
+# follow the stream, showing only the interesting fields
 flow --json-stream | jq -r '"\(.timestamp) \(.download_bps)"'
 ```
 
+Sampling cadence follows `--refresh` (default 100ms from config). Slow
+consumers do not stall the sampler: samples that cannot be delivered in
+time are dropped rather than queued, which keeps streamed timestamps
+honest under load.
+
 ## Compatibility
 
-Fields are added, never removed or repurposed. A consumer can ignore fields it
-does not know. `--tiny`, `--format` and the TUI are unaffected by these modes.
+Fields are added, never removed or repurposed. A consumer can safely
+ignore fields it does not know. `--tiny`, `--format`, and the TUI are
+unaffected by the JSON modes. For status bar layouts built from the same
+data, see [integrations](integrations.md).

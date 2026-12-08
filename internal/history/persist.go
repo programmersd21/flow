@@ -116,8 +116,17 @@ func (t *Tracker) Load() error {
 	}
 	t.TodayDown = data.TodayDown
 	t.TodayUp = data.TodayUp
+	if t.TodayDown < 0 {
+		t.TodayDown = 0
+	}
+	if t.TodayUp < 0 {
+		t.TodayUp = 0
+	}
 	t.Year = data.Year
 	t.Month = time.Month(data.Month)
 	t.Day = data.Day
+	// A file written on an earlier calendar day must not present yesterday's
+	// totals as today's. rollDay zeroes them and stamps the current date.
+	t.rollDay()
 	return nil
 }

@@ -2,11 +2,13 @@
 
 buildGoModule rec {
   pname = "flow";
-  version = "0.4.4";
+  version = "1.0.0";
 
   src = ./.;
 
-  vendorHash = "sha256-NCBYfhmIeywT1uuwvEpBKiGj94/7f1fadRHgv2SSu8w=";
+  # Recompute after any dependency change: run `nix build .#flow` and copy
+  # the hash from the mismatch error (CI prints it the same way).
+  vendorHash = "sha256-jkLNNASxhZ92B/4fd1VmMvmaM3lSgTdNdGiMjdeOKXQ=";
 
   subPackages = [ "cmd/flow" ];
 

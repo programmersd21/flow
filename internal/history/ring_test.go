@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-func TestTracker_Record_SameDay(t *testing.T) {
+func TestTrackerAccumulatesWithinDay(t *testing.T) {
 	// Mock time for a single day: 2026-07-05
 	mockTime := time.Date(2026, 7, 5, 10, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return mockTime }
@@ -16,8 +16,8 @@ func TestTracker_Record_SameDay(t *testing.T) {
 		t.Errorf("expected tracker initialized to 2026-07-05, got %d-%d-%d", tracker.Year, tracker.Month, tracker.Day)
 	}
 
-	tracker.Record(100, 50, 1.0)
-	tracker.Record(200, 100, 1.0)
+	tracker.RecordBytes(100, 50, 100, 50)
+	tracker.RecordBytes(200, 100, 200, 100)
 
 	if tracker.TodayDown != 300 {
 		t.Errorf("expected TodayDown 300, got %f", tracker.TodayDown)
@@ -33,14 +33,14 @@ func TestTracker_Record_SameDay(t *testing.T) {
 	}
 }
 
-func TestTracker_Record_MonthChange_SameDayNumber(t *testing.T) {
+func TestTrackerResetsOnMonthChange(t *testing.T) {
 	// Mock time start: Jan 15
 	mockTime := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return mockTime }
 	defer func() { nowFunc = time.Now }()
 
 	tracker := NewTracker()
-	tracker.Record(100, 50, 1.0)
+	tracker.RecordBytes(100, 50, 100, 50)
 
 	if tracker.TodayDown != 100 {
 		t.Errorf("expected TodayDown 100, got %f", tracker.TodayDown)
@@ -48,7 +48,7 @@ func TestTracker_Record_MonthChange_SameDayNumber(t *testing.T) {
 
 	// Change time to Feb 15 (month change, same day number)
 	mockTime = time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC)
-	tracker.Record(200, 80, 1.0)
+	tracker.RecordBytes(200, 80, 200, 80)
 
 	if tracker.TodayDown != 200 {
 		t.Errorf("expected TodayDown to reset to 200 on month change, got %f", tracker.TodayDown)
@@ -62,18 +62,18 @@ func TestTracker_Record_MonthChange_SameDayNumber(t *testing.T) {
 	}
 }
 
-func TestTracker_Record_YearChange(t *testing.T) {
+func TestTrackerResetsOnYearChange(t *testing.T) {
 	// Mock time start: Dec 31
 	mockTime := time.Date(2025, 12, 31, 23, 59, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return mockTime }
 	defer func() { nowFunc = time.Now }()
 
 	tracker := NewTracker()
-	tracker.Record(100, 50, 1.0)
+	tracker.RecordBytes(100, 50, 100, 50)
 
 	// Change time to Jan 1 of next year
 	mockTime = time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC)
-	tracker.Record(300, 150, 2.0)
+	tracker.RecordBytes(300, 150, 600, 300)
 
 	if tracker.TodayDown != 600 {
 		t.Errorf("expected TodayDown to reset and be 600, got %f", tracker.TodayDown)
@@ -88,13 +88,13 @@ func TestTrackerPeaksMonotonicOverSequences(t *testing.T) {
 	seqDown := []float64{100, 500, 200, 900, 50, 300}
 	seqUp := []float64{40, 10, 80, 60, 120, 30}
 	for i := range seqDown {
-		tr.Record(seqDown[i], seqUp[i], 1)
+		tr.RecordBytes(seqDown[i], seqUp[i], uint64(seqDown[i]), uint64(seqUp[i]))
 	}
 	if tr.PeakDown != 900 || tr.PeakUp != 120 {
 		t.Errorf("peaks = (%v, %v), want (900, 120)", tr.PeakDown, tr.PeakUp)
 	}
 	// Decreasing traffic must never lower the peaks.
-	tr.Record(1, 1, 1)
+	tr.RecordBytes(1, 1, 1, 1)
 	if tr.PeakDown != 900 || tr.PeakUp != 120 {
 		t.Errorf("peaks after decrease = (%v, %v), want (900, 120)", tr.PeakDown, tr.PeakUp)
 	}

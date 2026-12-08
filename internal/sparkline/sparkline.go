@@ -1,66 +1,10 @@
-// internal/sparkline/sparkline.go — smooth, high-resolution Braille & block sparkline rendering.
+// Package sparkline renders braille waveform graphs and the velocity
+// glyphs the compact views use as trend indicators.
 package sparkline
 
 import (
 	"math"
 )
-
-// Legacy block set (using space U+2003 or U+2581 ' ' instead of broken U+2581 typo)
-var blocks = []rune{' ', '▂', '▃', '▄', '▅', '▆', '▇', '█'}
-
-// Render converts samples to a smooth block sparkline of exactly `width` chars.
-func Render(samples []float64, width int, smoothing float64) string {
-	if width <= 0 {
-		return ""
-	}
-
-	src := samples
-	if len(src) > width {
-		src = src[len(src)-width:]
-	}
-
-	if len(src) == 0 {
-		return string(repeatRune(blocks[0], width))
-	}
-
-	// Find maximum for normalization
-	max := 0.0
-	for _, v := range src {
-		if v > max {
-			max = v
-		}
-	}
-	if max < 1 {
-		max = 1
-	}
-
-	runes := make([]rune, width)
-	pad := width - len(src)
-
-	// Left-pad with lowest block (space)
-	for i := 0; i < pad; i++ {
-		runes[i] = blocks[0]
-	}
-
-	// Render samples with optional smoothing
-	if smoothing > 0 && len(src) > 3 {
-		smoothed := make([]float64, len(src))
-		smoothed[0] = src[0]
-		for i := 1; i < len(src)-1; i++ {
-			smoothed[i] = (src[i-1] + src[i]*2 + src[i+1]) / 4.0
-		}
-		smoothed[len(src)-1] = src[len(src)-1]
-		src = smoothed
-	}
-
-	for i, v := range src {
-		ratio := v / max
-		idx := valueToBlock(ratio)
-		runes[pad+i] = blocks[idx]
-	}
-
-	return string(runes)
-}
 
 // RenderBraille renders a multi-row high-resolution Braille area graph.
 // It supports sub-pixel horizontal scrolling via `frac` (0.0 to 1.0).
@@ -90,9 +34,10 @@ func RenderBraille(samples []float64, width int, height int, maxVal float64, fra
 	}
 
 	// Find dynamic max if not supplied
-	if maxVal <= 0 {
+	if maxVal <= 0 || math.IsNaN(maxVal) || math.IsInf(maxVal, 0) {
+		maxVal = 0
 		for _, v := range samples {
-			if v > maxVal {
+			if !math.IsNaN(v) && !math.IsInf(v, 0) && v > maxVal {
 				maxVal = v
 			}
 		}
@@ -113,6 +58,9 @@ func RenderBraille(samples []float64, width int, height int, maxVal float64, fra
 		// Scroll left as time passes (frac 0->1)
 		idx := float64(len(samples)-(numDotsX)) + float64(x) + frac
 		v := sampleAt(samples, idx)
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			v = 0
+		}
 		if v < 64.0 { // Noise gate for background keepalive packets
 			v = 0
 		}
@@ -258,26 +206,6 @@ func sampleAt(samples []float64, idx float64) float64 {
 	return samples[i]*(1.0-f) + samples[i+1]*f
 }
 
-func valueToBlock(ratio float64) int {
-	if ratio < 0 {
-		ratio = 0
-	}
-	if ratio > 1 {
-		ratio = 1
-	}
-
-	ratio = easeOutQuad(ratio)
-
-	idx := int(math.Round(ratio * float64(len(blocks)-1)))
-	if idx < 0 {
-		idx = 0
-	}
-	if idx >= len(blocks) {
-		idx = len(blocks) - 1
-	}
-	return idx
-}
-
 func easeOutQuad(t float64) float64 {
 	return t * (2.0 - t)
 }
@@ -321,12 +249,4 @@ func VelocityGlyph(samples []float64, n int) string {
 	default:
 		return "→"
 	}
-}
-
-func repeatRune(r rune, count int) []rune {
-	result := make([]rune, count)
-	for i := range result {
-		result[i] = r
-	}
-	return result
 }

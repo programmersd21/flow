@@ -1,5 +1,3 @@
-// internal/processes/processes.go
-//
 // Lists active network processes and their connection counts.
 // Uses gopsutil to enumerate TCP connections and resolve process info.
 //
@@ -11,12 +9,20 @@
 package processes
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"sort"
 
-	"github.com/shirou/gopsutil/v3/net"
-	"github.com/shirou/gopsutil/v3/process"
+	"github.com/shirou/gopsutil/v4/net"
+	"github.com/shirou/gopsutil/v4/process"
 )
+
+// ErrPermissionLimited reports that connections were found but the OS did not
+// reveal their owning processes (unprivileged user on Linux/Windows). It is
+// deliberately distinct from an empty result: "no processes" and "cannot
+// tell" must not render the same.
+var ErrPermissionLimited = errors.New("processes: permission denied: cannot determine process owners for connections")
 
 type Info struct {
 	PID         int
@@ -28,19 +34,22 @@ type Info struct {
 // groups them by PID, resolves process names, and returns them sorted by
 // connection count descending.
 func List() ([]Info, error) {
-	conns, err := net.Connections("tcp")
+	return ListContext(context.Background())
+}
+
+// ListContext is List with cancellation and a deadline honored by gopsutil.
+func ListContext(ctx context.Context) ([]Info, error) {
+	conns, err := net.ConnectionsWithContext(ctx, "tcp")
 	if err != nil {
 		return nil, fmt.Errorf("processes: connections: %w", err)
 	}
 
-	pidCount := make(map[int]int)
-	for _, c := range conns {
-		if c.Pid > 0 {
-			pidCount[int(c.Pid)]++
-		}
-	}
+	pidCount, unknown := countByPID(conns)
 
 	if len(pidCount) == 0 {
+		if unknown > 0 {
+			return nil, ErrPermissionLimited
+		}
 		return nil, nil
 	}
 
@@ -54,11 +63,34 @@ func List() ([]Info, error) {
 		})
 	}
 
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].Connections > result[j].Connections
+	sort.SliceStable(result, func(i, j int) bool {
+		if result[i].Connections != result[j].Connections {
+			return result[i].Connections > result[j].Connections
+		}
+		return result[i].PID < result[j].PID
 	})
 
 	return result, nil
+}
+
+// countByPID groups live connections by owning PID. Connections with no PID
+// (hidden by permissions) are counted separately so callers can tell
+// "nothing found" from "cannot tell". Only live endpoints count: TIME_WAIT
+// and other transient states would inflate counts with long-dead sockets.
+func countByPID(conns []net.ConnectionStat) (map[int]int, int) {
+	pidCount := make(map[int]int)
+	unknown := 0
+	for _, c := range conns {
+		if c.Status != "ESTABLISHED" && c.Status != "LISTEN" && c.Status != "SYN_SENT" {
+			continue
+		}
+		if c.Pid > 0 {
+			pidCount[int(c.Pid)]++
+		} else {
+			unknown++
+		}
+	}
+	return pidCount, unknown
 }
 
 func resolveName(pid int) string {

@@ -2,16 +2,15 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 	"math"
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/programmersd21/flow/internal/sparkline"
 	"github.com/programmersd21/flow/internal/theme"
 )
-
-// ─── layout constants ────────────────────────────────────────────────────────
 
 const (
 	graphWindow      = 64
@@ -21,8 +20,6 @@ const (
 	HorizontalMargin = 4
 	GapRow           = ""
 )
-
-// ─── small utilities ─────────────────────────────────────────────────────────
 
 func maxf(a, b float64) float64 {
 	if math.IsNaN(a) {
@@ -95,8 +92,6 @@ func lineCount(lines []string) int {
 	return strings.Count(strings.Join(lines, "\n"), "\n") + 1
 }
 
-// ─── layout helpers ───────────────────────────────────────────────────────────
-
 // centerFrame vertically and horizontally centers `content` inside a terminal
 // of the given width/height, padding with blank lines top and bottom.
 func centerFrame(content string, width, height int) string {
@@ -162,13 +157,11 @@ func versionLabel() string {
 }
 
 // TitleRow is used by compact/mini/tiny modes.
-func TitleRow(_ float64) string {
+func TitleRow() string {
 	name := theme.Title().Render("flow")
 	version := theme.Dim().Render(versionLabel())
 	return name + "  " + version
 }
-
-// ─── graph rendering ─────────────────────────────────────────────────────────
 
 // renderColoredGraph renders a Braille area graph with a top-to-bottom
 // gradient, brightening toward the crest.
@@ -193,11 +186,9 @@ func renderColoredGraph(samples []float64, width, height int, maxVal float64, fr
 	return strings.Join(colored, "\n")
 }
 
-// ─── panel: the core visual unit ─────────────────────────────────────────────
-
 // renderPanel builds a single download or upload panel with a btop-style
 // embedded header top-border and rounded frame.
-func renderPanel(label, valueStr, peak string, peakPulse float64, graph string, width int, borderColor lipgloss.Color, mode ViewMode) string {
+func renderPanel(label, valueStr, peak string, peakPulse float64, graph string, width int, borderColor color.Color, mode ViewMode) string {
 	boxWidth := width
 	if boxWidth < 12 {
 		boxWidth = 12
@@ -225,11 +216,7 @@ func renderPanel(label, valueStr, peak string, peakPulse float64, graph string, 
 	panelLines = append(panelLines, topLine)
 
 	switch mode {
-	case ViewMini:
-		for _, gl := range strings.Split(graph, "\n") {
-			panelLines = append(panelLines, pipe+" "+gl+" "+pipe)
-		}
-	case ViewHero:
+	case ViewMini, ViewHero:
 		for _, gl := range strings.Split(graph, "\n") {
 			panelLines = append(panelLines, pipe+" "+gl+" "+pipe)
 		}
@@ -244,7 +231,7 @@ func renderMetricValue(value, trend string, ratio float64, download bool) string
 	return valueStyle.Render(theme.DirArrow(download)+" "+value) + " " + theme.Dim().Render(trend)
 }
 
-func renderCompactRow(label, value, trend, peak string, peakPulse, ratio float64, width int, railColor lipgloss.Color, download bool) string {
+func renderCompactRow(label, value, trend, peak string, peakPulse, ratio float64, width int, railColor color.Color, download bool) string {
 	if width < 1 {
 		width = 1
 	}
@@ -286,8 +273,6 @@ func renderCompactRow(label, value, trend, peak string, peakPulse, ratio float64
 	return lipgloss.NewStyle().MaxWidth(width).Render(row)
 }
 
-// ─── tiny (single-line) mode ─────────────────────────────────────────────────
-
 func renderTiny(m Model) string {
 	downRatio := theme.SpeedRatio(m.rates.animDown, m.rates.rollingMaxDown)
 	upRatio := theme.SpeedRatio(m.rates.animUp, m.rates.rollingMaxUp)
@@ -314,28 +299,14 @@ func renderTiny(m Model) string {
 	return centerFrame(out, w, h)
 }
 
-// pingInlineLabel reports the latency state without turning a failed probe
+// renderStatsLine reports the latency state without turning a failed probe
 // into a misleading zero-millisecond measurement.
-func pingInlineLabel(m Model) string {
-	if m.rates.pingFailed && m.pingTarget() != "" {
-		return theme.TextDim().Render("ping timeout")
-	}
-	if m.rates.pingLatency <= 0 {
-		if m.pingTarget() == "" {
-			return ""
-		}
-		return theme.TextDim().Render("ping measuring")
-	}
-	ms := m.rates.pingLatency.Seconds() * 1000
-	return theme.TextDim().Render("ping") + " " +
-		latencyStyle(ms).Render(fmt.Sprintf("%.0fms", ms))
-}
-
-// ─── stats line (ping) ────────────────────────────────────────────────────────
-
 func renderStatsLine(m Model) string {
 	if m.rates.pingFailed && m.pingTarget() != "" {
-		return theme.Dim().Render("ping timeout")
+		if m.rates.pingTimeout {
+			return theme.Dim().Render("ping timeout")
+		}
+		return theme.Dim().Render("ping failed")
 	}
 	if m.rates.pingLatency <= 0 {
 		if m.pingTarget() == "" {
@@ -346,8 +317,6 @@ func renderStatsLine(m Model) string {
 	ms := m.rates.pingLatency.Seconds() * 1000
 	return theme.Dim().Render("ping ") + latencyStyle(ms).Render(fmt.Sprintf("%.0fms", ms))
 }
-
-// ─── overlays ────────────────────────────────────────────────────────────────
 
 func renderHelp(m Model) string {
 	type item struct{ key, desc string }
@@ -926,8 +895,6 @@ func descStyleFor(_ theme.ThemeInfo, selected bool) lipgloss.Style {
 	return theme.Dim()
 }
 
-// ─── main dashboard content ───────────────────────────────────────────────────
-
 func pickViewModeAndContent(m Model) (ViewMode, []string) {
 	if m.viewMode == ViewTiny {
 		return ViewTiny, nil
@@ -986,7 +953,7 @@ func dashboardContentLines(m Model, mode ViewMode) []string {
 	// waveform with one-line numbers. Both share one renderer so the modes
 	// read as one app instead of two designs.
 	if mode == ViewHero {
-		return heroContentLines(m, contentW, termW, termH)
+		return heroContentLines(m, contentW, termH)
 	}
 	if mode == ViewMini {
 		return miniContentLines(m, contentW, termH)
@@ -1037,25 +1004,21 @@ func dashboardContentLines(m Model, mode ViewMode) []string {
 
 	lines := make([]string, 0, 28)
 
-	// ── Header ────────────────────────────────────────────────────────────────
-
 	if !m.hideChrome {
-		lines = append(lines, TitleRow(m.rates.samplePulse))
+		lines = append(lines, TitleRow())
 		lines = append(lines, GapRow)
 	}
-
-	// ── Metrics ───────────────────────────────────────────────────────────────
 
 	downSpeed := m.FormatBps(m.rates.animDown)
 	upSpeed := m.FormatBps(m.rates.animUp)
 	peakDown := m.FormatBps(m.tracker.PeakDown)
 	peakUp := m.FormatBps(m.tracker.PeakUp)
 
-	renderMetric := func(label, value, trend, peak string, pulse, ratio float64, graph string, color lipgloss.Color, download bool) string {
+	renderMetric := func(label, value, trend, peak string, pulse, ratio float64, graph string, col color.Color, download bool) string {
 		if mode == ViewCompact {
-			return renderCompactRow(label, value, trend, peak, pulse, ratio, contentW, color, download)
+			return renderCompactRow(label, value, trend, peak, pulse, ratio, contentW, col, download)
 		}
-		return renderPanel(label, renderMetricValue(value, trend, ratio, download), peak, pulse, graph, contentW, color, mode)
+		return renderPanel(label, renderMetricValue(value, trend, ratio, download), peak, pulse, graph, contentW, col, mode)
 	}
 
 	switch m.displayFilter {
@@ -1068,8 +1031,6 @@ func dashboardContentLines(m Model, mode ViewMode) []string {
 	case DisplayUpOnly:
 		lines = append(lines, renderMetric("upload", upSpeed, upTrend, peakUp, m.rates.upPulse, upRatio, upGraph, upBorderColor, false))
 	}
-
-	// ── Footer (hero + compact only) ──────────────────────────────────────────
 
 	if (mode == ViewHero || mode == ViewCompact) && !m.hideChrome {
 

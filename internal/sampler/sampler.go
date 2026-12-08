@@ -13,17 +13,11 @@ type Sample struct {
 	Interface string
 	// At is the tick the sample was computed for.
 	At time.Time
-	// Interval is the seconds of real time this sample's rates cover: the
-	// sliding-window duration, not the configured refresh. It is display
-	// metadata only. Multiplying a rolling average by this duration counts
-	// the same overlapping traffic several times, so accounting uses the
-	// cumulative byte counters below instead.
-	Interval float64
 	// DownTotal and UpTotal are cumulative bytes read since this sampler
-	// started, or since the sampled interface last changed. Consumers take
-	// the difference between successive samples for byte accounting: unlike
-	// per-sample deltas, this survives dropped display samples without losing
-	// traffic. A decrease means the sampler restarted or the link changed.
+	// started. Consumers take the difference between successive samples for
+	// byte accounting: unlike per-sample deltas, this survives dropped
+	// display samples and interface changes without losing traffic. A
+	// decrease means the sampler restarted.
 	DownTotal uint64
 	UpTotal   uint64
 	Err       error
@@ -64,7 +58,8 @@ type Sampler struct {
 }
 
 // New returns a sampler reading counters from col. Sampling cadence is set by
-// interval; Out carries every computed Sample.
+// interval; computed Samples are delivered on Out (see Sampler for the
+// drop-on-stall policy).
 func New(col collector.Reader, interval time.Duration) *Sampler {
 	if interval <= 0 {
 		// time.NewTicker panics on a non-positive interval; callers pass the
@@ -89,8 +84,6 @@ func (s *Sampler) resetWindow() {
 	s.rxSum = 0
 	s.txSum = 0
 	s.dtSum = 0
-	s.totalRx = 0
-	s.totalTx = 0
 }
 
 func (s *Sampler) Run(ctx context.Context) {
@@ -179,8 +172,8 @@ func (s *Sampler) Run(ctx context.Context) {
 				s.full = true
 			}
 
-			// Window seconds this sample's rates are averaged over. Used both as the
-			// divisor and as the reporting interval, so the two can never disagree.
+			// Window seconds this sample's rates are averaged over. The same
+			// value is the divisor, so the rate always matches its window.
 			windowDt := s.dtSum
 			if windowDt <= 0 {
 				windowDt = float64(windowSlots) * s.interval.Seconds()
@@ -191,7 +184,6 @@ func (s *Sampler) Run(ctx context.Context) {
 				UpBps:     float64(s.txSum) / windowDt,
 				Interface: snap.Interface,
 				At:        t,
-				Interval:  windowDt,
 				DownTotal: s.totalRx,
 				UpTotal:   s.totalTx,
 			}

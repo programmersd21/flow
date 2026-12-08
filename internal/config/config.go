@@ -1,7 +1,7 @@
-// internal/config/config.go — TOML config loader with XDG/FLOW_CONFIG support.
+// TOML config loader with XDG/FLOW_CONFIG support.
 //
 // Existing flat keys (refresh, theme, unit, ...) keep working unchanged; the
-// [ui], [graph], [latency], [history], [processes], [geoip] and [export]
+// [ui], [graph], [latency], [storage], [processes], [geoip] and [export]
 // sections are additive.
 
 package config
@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/programmersd21/flow/internal/theme"
 )
 
 type UIConfig struct {
@@ -54,9 +56,9 @@ type LatencyConfig struct {
 // StorageConfig holds persistent-history settings.
 //
 // It is exposed as the [storage] TOML section rather than [history] because
-// the flat key `history = <int seconds>` already exists and sets sparkline
-// depth. A table and a scalar cannot share the name in TOML, and regressing
-// the existing key is not an option.
+// the flat key `history = <int>` already exists and sets how many samples per
+// ring the UI keeps. A table and a scalar cannot share the name in TOML, and
+// regressing the existing key is not an option.
 type StorageConfig struct {
 	Enabled       *bool `toml:"enabled"`
 	RetentionDays int   `toml:"retention_days"`
@@ -100,6 +102,10 @@ type Config struct {
 	path string
 	// warnings collected during load (unknown keys, invalid values).
 	warnings []string
+	// valid is false when the file on disk failed to parse. Save refuses to
+	// overwrite such a file: continuing with partially decoded defaults and
+	// then saving would silently destroy every valid setting in it.
+	valid bool
 }
 
 func Defaults() Config {
@@ -140,6 +146,7 @@ func Defaults() Config {
 		},
 		Storage:   StorageConfig{Enabled: &yes, RetentionDays: 90},
 		Processes: ProcessesConfig{},
+		valid:     true,
 	}
 }
 
@@ -164,9 +171,12 @@ func Load() (Config, error) {
 
 	md, err := toml.DecodeFile(path, &cfg)
 	if err != nil {
+		// Keep the error visible, but mark the config unusable for saving so
+		// a later settings/theme save cannot replace the user's file with
+		// defaults plus one change.
+		cfg.valid = false
 		return cfg, fmt.Errorf("config: parse %s: %w", path, err)
 	}
-	cfg.path = path
 
 	// Unknown keys are a warning, never a crash.
 	for _, k := range md.Undecoded() {
@@ -243,6 +253,10 @@ func (c *Config) validate() error {
 		warn("unit %q invalid; using auto", c.Unit)
 		c.Unit = "auto"
 	}
+	if c.Theme != "" && !theme.IsKnownTheme(c.Theme) {
+		warn("theme %q unknown; using atelier", c.Theme)
+		c.Theme = "atelier"
+	}
 	if !validViews[strings.ToLower(c.UI.View)] {
 		warn("ui.view %q invalid; using hero", c.UI.View)
 		c.UI.View = "hero"
@@ -299,8 +313,6 @@ func (c *Config) validate() error {
 	}
 	return fmt.Errorf("config: %s", strings.Join(problems, "; "))
 }
-
-// ─── typed accessors used by the UI ─────────────────────────────────────────
 
 func (c Config) RefreshDuration() time.Duration {
 	if c.Refresh.Duration <= 0 {
@@ -428,6 +440,10 @@ func parseWindowSeconds(s string) (int, bool) {
 	if err != nil || n <= 0 {
 		return 0, false
 	}
+	// Reject values that would overflow int when scaled (e.g. "999999999999999999h").
+	if n > (1<<31-1)/unit {
+		return 0, false
+	}
 	return n * unit, true
 }
 
@@ -455,25 +471,7 @@ func (c Config) LatencyTargets() []string {
 	return nil
 }
 
-// NeedsRestart reports whether a reload changed something that cannot be
-// applied live. Theme and UI settings hot-reload; everything else needs a
-// restart.
-func (c Config) NeedsRestart(other Config) bool {
-	return c.Refresh != other.Refresh ||
-		c.Interface != other.Interface ||
-		c.Unit != other.Unit ||
-		c.Bits != other.Bits ||
-		c.PingTarget != other.PingTarget ||
-		c.NoColor != other.NoColor ||
-		c.Processes != other.Processes ||
-		strings.Join(c.Latency.Targets, ",") != strings.Join(other.Latency.Targets, ",") ||
-		c.Latency.Enabled != other.Latency.Enabled ||
-		c.Latency.Method != other.Latency.Method ||
-		c.Export.Dir != other.Export.Dir ||
-		c.GeoIP.DBPath != other.GeoIP.DBPath
-}
-
-// ─── paths, save, reload ────────────────────────────────────────────────────
+// Paths and saving.
 
 // configPath resolves the config file location. FLOW_CONFIG overrides
 // everything, then XDG_CONFIG_HOME via os.UserConfigDir, then ~/.config.
@@ -496,8 +494,12 @@ func configPath() (string, error) {
 }
 
 // Save writes the full config atomically (temp file + rename) so a crash or a
-// concurrent read never sees a half-written file.
+// concurrent read never sees a half-written file. It refuses to overwrite a
+// file whose load failed to parse (see Load).
 func Save(cfg Config) error {
+	if !cfg.valid {
+		return fmt.Errorf("config: refusing to overwrite a config file that failed to parse; fix the file and restart")
+	}
 	path, err := configPath()
 	if err != nil {
 		return err
@@ -534,85 +536,6 @@ func writeFile(path string, cfg Config) error {
 		return err
 	}
 	return os.Rename(name, path)
-}
-
-// Reload re-reads the config from disk. Missing keys fall back to the built-in
-// defaults, exactly as they do on first load.
-func (c Config) Reload() (Config, error) {
-	path := c.path
-	if path == "" {
-		var err error
-		if path, err = configPath(); err != nil {
-			return c, err
-		}
-	}
-	if _, err := os.Stat(path); err != nil {
-		return c, err
-	}
-	// Decode over Defaults, not over a zero Config: a key deleted from the
-	// file must return to its default, not to the Go zero value.
-	next := Defaults()
-	md, err := toml.DecodeFile(path, &next)
-	if err != nil {
-		return c, fmt.Errorf("config: parse %s: %w", path, err)
-	}
-	next.path = path
-	for _, k := range md.Undecoded() {
-		next.warnings = append(next.warnings, "unknown config key "+k.String())
-	}
-	next.syncLegacy()
-	if err := next.validate(); err != nil {
-		next.warnings = append(next.warnings, err.Error())
-	}
-	return next, nil
-}
-
-// Watch polls path for modification-time changes. It returns a channel of
-// Config values whenever the file changes. Polling is used instead of fsnotify
-// to avoid a new dependency; the interval is coarse and the cost is one stat.
-//
-// The polling goroutine runs until the process exits; the channel is closed
-// immediately when there is no path to watch, and never otherwise.
-func Watch(cfg Config, interval time.Duration) <-chan Config {
-	out := make(chan Config, 1)
-	path := cfg.path
-	if path == "" {
-		close(out)
-		return out
-	}
-	if interval <= 0 {
-		interval = time.Second // time.NewTicker panics on non-positive input
-	}
-	last := modTime(path)
-	go func() {
-		defer close(out)
-		t := time.NewTicker(interval)
-		defer t.Stop()
-		for range t.C {
-			cur := modTime(path)
-			if cur.Equal(last) {
-				continue
-			}
-			last = cur
-			if next, err := cfg.Reload(); err == nil {
-				select {
-				case out <- next:
-				default:
-				}
-			}
-		}
-	}()
-	return out
-}
-
-func modTime(path string) time.Time {
-	fi, err := os.Stat(path)
-	if err != nil {
-		// Missing or unreadable both mean "cannot compare": the zero time
-		// differs from any real mtime, so the next successful poll reloads.
-		return time.Time{}
-	}
-	return fi.ModTime()
 }
 
 func boolStr(b bool) string {

@@ -104,3 +104,31 @@ func TestSaveIsAtomicAndLoadDoesNotCreateStorage(t *testing.T) {
 		t.Error("Save left a .tmp file behind")
 	}
 }
+
+// A stats file from a previous calendar day must not present yesterday's
+// totals as today's when loaded.
+func TestLoadStaleDayResetsTotals(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FLOW_DATA", dir)
+	if err := os.MkdirAll(filepath.Join(dir, "flow"), 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	path := filepath.Join(dir, "flow", "stats.json")
+	content := `{"today_down":123456,"today_up":654321,"year":2000,"month":1,"day":1}`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write stats: %v", err)
+	}
+
+	loaded := NewTracker()
+	if err := loaded.Load(); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if loaded.TodayDown != 0 || loaded.TodayUp != 0 {
+		t.Errorf("stale totals = %v/%v, want 0/0", loaded.TodayDown, loaded.TodayUp)
+	}
+	ty, tm, td := NewTracker().Year, NewTracker().Month, NewTracker().Day
+	if loaded.Year != ty || loaded.Month != tm || loaded.Day != td {
+		t.Errorf("loaded date = %v-%v-%v, want today %v-%v-%v",
+			loaded.Year, loaded.Month, loaded.Day, ty, tm, td)
+	}
+}

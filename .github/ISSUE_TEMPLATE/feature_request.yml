@@ -1,0 +1,43 @@
+name: Feature request
+description: Suggest an idea for flow
+title: "enhancement: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        flow aims to be one focused network view, beautifully done.
+        Requests that sharpen that focus land best; requests that stretch
+        it should say why the stretch is worth it.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do that flow makes hard or impossible today?
+      placeholder: "I'm always frustrated when..."
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: What you would like to happen, as concretely as you can describe it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds, other tools, or different designs you have tried or thought about.
+  - type: textarea
+    id: fit
+    attributes:
+      label: Fit with flow
+      description: How does this align with or extend flow's focus on one live network view? What would it cost in complexity?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Mockups, references, or anything else that helps.

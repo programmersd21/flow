@@ -1,46 +1,47 @@
 # themes
 
-`flow` ships with 18 built-in themes and loads custom ones from your config
-directory.
+`flow` ships with 18 built-in themes and loads custom TOML palettes from
+your config directory. Press `t` in the TUI to preview every theme live:
+moving recolors the whole UI, `enter` applies and saves the choice, `esc`
+reverts to what you had before opening the picker.
 
 ## built-in themes
 
-`atelier`, `linear`, `one-dark`, `everforest`, `solarized`, `monokai`, `ayu`,
-`github`, `nord`, `dracula`, `gruvbox`, `forest`, `kanagawa`, `monochrome`,
-`catppuccin`, `tokyo-night`, `rose-pine`, `ansi`.
+The picker groups themes as Flow, Cool, Earth, Classic, and Custom:
 
-`atelier` is the default flow palette: sea-glass greens for download and vivid
-cyan for upload, with brighter supporting text and a shaded five-stop graph
-gradient. Existing config files that set `theme = "default"` continue to work
-and now select `atelier`; `default` is not a separate picker entry.
-`linear` pairs indigo and mint for a sharper, cooler look.
+- **Flow:** `atelier` (the default), `linear`
+- **Cool:** `nord`, `dracula`, `catppuccin`, `tokyo-night`, `rose-pine`, `one-dark`
+- **Earth:** `gruvbox`, `forest`, `kanagawa`, `everforest`
+- **Classic:** `monochrome`, `ansi`, `solarized`, `monokai`, `ayu`, `github`
 
-`one-dark` is the classic Atom/One Dark aesthetic: blue, purple, green and
-orange on a deep slate background.
+`atelier` is the default flow palette: sea-glass greens for download and
+vivid cyan for upload, with brighter supporting text and a shaded five-stop
+graph gradient. `linear` pairs indigo and mint for a sharper, cooler look.
+Existing config files that set `theme = "default"` continue to work and
+select `atelier`; `default` is not a separate picker entry.
 
-`everforest` brings warm forest greens, muted reds and soft cream backgrounds.
+`ansi` is special: instead of RGB values it steps through your terminal's
+own 16-color palette indexes, so flow blends into whatever colorscheme your
+terminal defines. Waveform cells are emitted as classic 16-color SGR codes
+(`30-37`/`90-97`), which every terminal resolves through its own palette.
+Download runs blue to bright cyan (14) and upload runs green to bright
+yellow (11), so both crests stay saturated instead of washing out to white.
+It is the safest choice on terminals without truecolor.
 
-`solarized` uses Ethan Schoonover's iconic muted blue, cyan, yellow and orange.
+The remaining palettes are faithful takes on their namesakes: `nord`
+(polar frost), `dracula` (gothic lavender and pink), `catppuccin` (soft
+pastels), `tokyo-night`, `rose-pine`, `one-dark`, `gruvbox` (warm sand and
+moss), `forest`, `kanagawa` (ink and watercolor tones), `everforest`,
+`monochrome` (neutral grays), `solarized`, `monokai`, `ayu`, and `github`.
 
-`monokai` is the classic vibrant pink, green, yellow and cyan palette.
-
-`ayu` is a restrained palette with warm backgrounds, orange accents and cool
-blues.
-
-`github` uses GitHub's familiar dark palette with balanced blues, greens and
-subtle neutrals.
-
-`ansi` steps through terminal palette indexes instead of RGB, so `flow` blends
-into whatever colorscheme your terminal defines. Waveform colors are emitted as
-classic 16-color SGR codes (`30-37`/`90-97`), which every terminal resolves
-through its own palette; download runs blue -> cyan, upload runs green ->
-yellow, and both crest toward bright white. It is the safest choice on
-terminals without truecolor.
+Selecting an unknown theme name (typo in `--theme` or config) falls back to
+`atelier` rather than erroring.
 
 ## semantic tokens
 
-Every view reads color only through semantic tokens. No hex literals in view
-code, which is what makes theme switching and contrast tuning tractable.
+Every color in the views comes from semantic tokens on the active theme.
+That single indirection is what makes theme switching and contrast tuning
+tractable: views never pick raw colors.
 
 ```text
 Fg      bright tier   live values, hero numbers
@@ -58,14 +59,17 @@ Rules that keep a theme coherent:
 
 - **Three text tiers only.** Live value = `Fg`, label = `Muted`, chrome = `Subtle`.
 - **A hue never means two things.** Download has one hue, upload has one hue.
-- Gradients interpolate between `*Lo` and `*Hi`, precomputed into a 32-step
-  lookup table at theme load.
+- Gradients interpolate between `*Lo` and `*Hi`; the hero waveform builds a
+  64-step lookup table from the active theme for its row bands.
+- Latency color follows the same status tokens everywhere (good under
+  60ms, warn under 150ms, bad above), so header and status line never disagree.
 - Contrast targets: `Fg` >= 4.5:1, `Muted` >= 3:1 against the expected
   background. `Subtle` is intentionally lower but must stay legible.
 
 ## custom themes
 
-Drop a TOML file into the `themes/` subdirectory of your config dir:
+Drop a TOML file into the `themes/` subdirectory of your config dir (flow
+creates the directory on startup if it is missing):
 
 ```text
 Linux    ~/.config/flow/themes/
@@ -73,8 +77,9 @@ macOS    ~/Library/Application Support/flow/themes/
 Windows  %APPDATA%\flow\themes\
 ```
 
-Each file defines the text tiers plus two 5-stop gradients (crest first).
-`flow` picks the file up on the next theme-picker open or restart.
+Custom themes load at startup, so restart flow after adding or editing a
+file; they then appear in the picker under the Custom group. Each file
+defines the text tiers plus two 5-stop gradients (axis first, crest last):
 
 ```toml
 name = "midnight"
@@ -88,30 +93,42 @@ text_pure    = "#ffffff"
 border       = "#232a3d"
 accent       = "#ffcc66"
 
-# 5 gradient stops each, crest first. Fewer than 5 is fine;
+# 5 gradient stops each, axis first, crest last. Fewer than 5 is fine;
 # missing stops stay black, so provide at least 2-3.
-download = ["#7fd4ff", "#4aa8f0", "#2b6fd6", "#1d4ed8", "#1e3a8a"]
-upload   = ["#ffd98a", "#f0b45a", "#d6892b", "#b45309", "#7c2d12"]
+download = ["#1e3a8a", "#1d4ed8", "#2b6fd6", "#4aa8f0", "#7fd4ff"]
+upload   = ["#7c2d12", "#b45309", "#d6892b", "#f0b45a", "#ffd98a"]
 ```
 
-The `Down`/`Up` accent tokens and their `Lo`/`Hi` gradient endpoints are
-derived from these stops automatically, so a custom file keeps working as new
-tokens are added.
+Loading rules:
+
+- `name` is required; a file without one is skipped.
+- Gradient stops must be `#rrggbb` hex. An invalid stop rejects the whole
+  file. Stops beyond the fifth are ignored.
+- The `Down`/`Up` accent tokens and their `Lo`/`Hi` gradient endpoints are
+  derived from the stops automatically (accent from the second stop, crest
+  from the last), so a custom file keeps working as tokens are added.
+- Status colors (`Good`/`Warn`/`Bad`) fall back to built-in defaults when a
+  custom theme does not define them.
 
 ## degradation
 
+Colors degrade by terminal capability, detected in this order:
+`--no-color` flag, then `NO_COLOR`, then `TERM=dumb`, then `COLORTERM`,
+then a `TERM` containing `256color`, then 16 colors.
+
 | capability | behaviour |
 | ---------- | --------- |
-| truecolor | full 32-step gradients |
-| 256 color | gradients quantized to the nearest xterm color (8 steps) |
-| 16 color | gradients quantized to the terminal palette; bold for emphasis |
-| `NO_COLOR` / `--no-color` | monochrome, glyph density carries the shape |
+| truecolor | full theme gradient |
+| 256 color | gradients quantized to the nearest xterm-256 color |
+| 16 color | gradients quantized to the nearest terminal palette color, emitted as classic SGR codes |
+| `NO_COLOR` / `--no-color` / `TERM=dumb` | monochrome, glyph density carries the shape |
 
-`NO_COLOR` in the environment and `--no-color` on the command line both disable
-color entirely. `COLORTERM=truecolor` and a `TERM` containing `256color` select
-the gradient quality; `TERM=dumb` disables color output.
+The `ansi` theme bypasses RGB quantization entirely and always emits
+classic 16-color SGR codes, on every capability level.
 
 ## switching
 
-Press `t` to open the theme picker (the preview recolors the UI as you move,
-and `esc` reverts). `--theme <name>` overrides the config for one run.
+Press `t` to open the theme picker (preview recolors live, `esc` reverts,
+`enter` applies and writes the choice to your config). `--theme <name>`
+overrides the config for one run without saving. The [configuration
+reference](configuration.md) lists the `theme` key and every related knob.

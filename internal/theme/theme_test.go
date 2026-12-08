@@ -1,10 +1,13 @@
 package theme
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // TestGradientHexRespectsANSIPalette is a regression test: the `ansi` theme
@@ -40,7 +43,7 @@ func TestGradientHexRespectsANSIPalette(t *testing.T) {
 func TestAccentStylesHonourANSI(t *testing.T) {
 	SetTheme("ansi")
 	defer SetTheme("default")
-	for name, st := range map[string]lipgloss.TerminalColor{
+	for name, st := range map[string]color.Color{
 		"down": DownStyle().GetForeground(),
 		"up":   UpStyle().GetForeground(),
 	} {
@@ -48,8 +51,9 @@ func TestAccentStylesHonourANSI(t *testing.T) {
 			t.Errorf("%s accent on ansi theme is unset", name)
 			continue
 		}
-		if s := string(st.(lipgloss.Color)); s == "" || s == "#000000" {
-			t.Errorf("%s accent on ansi theme = %q", name, s)
+		r, g, b, _ := st.RGBA()
+		if r == 0 && g == 0 && b == 0 {
+			t.Errorf("%s accent on ansi theme resolves to black", name)
 		}
 	}
 }
@@ -152,14 +156,14 @@ func TestANSIAccentsAreBlueAndGreen(t *testing.T) {
 
 	for name, tc := range map[string]struct {
 		style lipgloss.Style
-		want  string
+		want  int
 	}{
-		"down": {DownStyle(), "12"},
-		"up":   {UpStyle(), "10"},
+		"down": {DownStyle(), 12},
+		"up":   {UpStyle(), 10},
 	} {
-		got, ok := tc.style.GetForeground().(lipgloss.Color)
-		if !ok || string(got) != tc.want {
-			t.Errorf("%s accent = %v, want %q", name, tc.style.GetForeground(), tc.want)
+		got, ok := tc.style.GetForeground().(ansi.BasicColor)
+		if !ok || int(got) != tc.want {
+			t.Errorf("%s accent = %v, want basic color %d", name, tc.style.GetForeground(), tc.want)
 		}
 	}
 	d, u := ThemeSwatches("ansi")
@@ -188,15 +192,15 @@ func TestANSIStatusTokensUseBrightVariants(t *testing.T) {
 	defer SetTheme("default")
 	for name, tc := range map[string]struct {
 		style lipgloss.Style
-		want  string
+		want  int
 	}{
-		"good": {GoodStyle(), "10"},
-		"warn": {WarnStyle(), "11"},
-		"bad":  {BadStyle(), "9"},
+		"good": {GoodStyle(), 10},
+		"warn": {WarnStyle(), 11},
+		"bad":  {BadStyle(), 9},
 	} {
-		got, ok := tc.style.GetForeground().(lipgloss.Color)
-		if !ok || string(got) != tc.want {
-			t.Errorf("%s = %v, want %q", name, tc.style.GetForeground(), tc.want)
+		got, ok := tc.style.GetForeground().(ansi.BasicColor)
+		if !ok || int(got) != tc.want {
+			t.Errorf("%s = %v, want basic color %d", name, tc.style.GetForeground(), tc.want)
 		}
 	}
 }

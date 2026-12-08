@@ -2,10 +2,10 @@ package theme
 
 import (
 	"fmt"
+	"image/color"
 	"math"
-	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/programmersd21/flow/internal/animate"
 )
 
@@ -25,14 +25,12 @@ type Theme struct {
 	DownloadBorderEnd   [3]uint8
 	UploadBorderStart   [3]uint8
 	UploadBorderEnd     [3]uint8
-	LogoStops           [4][3]uint8
-	// ANSIDownload, ANSIUpload and ANSILogo hold terminal palette indices
+	// ANSIDownload and ANSIUpload hold terminal palette indices
 	// ("0"-"15") instead of RGB triples. When they are set the theme steps
 	// through them rather than interpolating, so the colors the user's
 	// terminal already defines come through untouched.
 	ANSIDownload [5]string
 	ANSIUpload   [5]string
-	ANSILogo     [4]string
 	// Semantic color tokens
 	Fg     string
 	Muted  string
@@ -83,12 +81,6 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0xc0, 0xe7, 0x95},
 		UploadBorderStart:   [3]uint8{0x48, 0x9f, 0xc0},
 		UploadBorderEnd:     [3]uint8{0xa8, 0xeb, 0xe0},
-		LogoStops: [4][3]uint8{
-			{0x69, 0xc4, 0x9b},
-			{0x91, 0xd5, 0x88},
-			{0x5e, 0xbf, 0xd1},
-			{0xa8, 0xeb, 0xe0},
-		},
 	},
 	{
 		Name:       "linear",
@@ -118,12 +110,6 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x38, 0xbd, 0xf8},
 		UploadBorderStart:   [3]uint8{0x14, 0xb8, 0xa6},
 		UploadBorderEnd:     [3]uint8{0x6e, 0xe7, 0xb7},
-		LogoStops: [4][3]uint8{
-			{0x63, 0x66, 0xf1},
-			{0x81, 0x8c, 0xf8},
-			{0x2d, 0xd4, 0xbf},
-			{0x6e, 0xe7, 0xb7},
-		},
 	},
 	{
 		Name:       "nord",
@@ -153,12 +139,6 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x88, 0xc0, 0xd0},
 		UploadBorderStart:   [3]uint8{0xa3, 0xbe, 0x8c},
 		UploadBorderEnd:     [3]uint8{0xeb, 0xcb, 0x8b},
-		LogoStops: [4][3]uint8{
-			{0xb4, 0x8e, 0xad}, // Aurora Purple
-			{0x88, 0xc0, 0xd0}, // Frost Cyan
-			{0x81, 0xa1, 0xc1}, // Frost Blue
-			{0xa3, 0xbe, 0x8c}, // Aurora Green
-		},
 	},
 	{
 		Name:       "dracula",
@@ -188,12 +168,6 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x8b, 0xe9, 0xfd},
 		UploadBorderStart:   [3]uint8{0xff, 0x79, 0xc6},
 		UploadBorderEnd:     [3]uint8{0xff, 0xb8, 0x6c},
-		LogoStops: [4][3]uint8{
-			{0xbd, 0x93, 0xf9},
-			{0xff, 0x79, 0xc6},
-			{0x8b, 0xe9, 0xfd},
-			{0x50, 0xfa, 0x7b},
-		},
 	},
 	{
 		Name:       "gruvbox",
@@ -223,12 +197,6 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x83, 0xa5, 0x98},
 		UploadBorderStart:   [3]uint8{0x98, 0x97, 0x1a},
 		UploadBorderEnd:     [3]uint8{0xb8, 0xbb, 0x26},
-		LogoStops: [4][3]uint8{
-			{0xd9, 0x46, 0xef},
-			{0xfe, 0x80, 0x19},
-			{0xb8, 0xbb, 0x26},
-			{0x8c, 0xc0, 0x7c},
-		},
 	},
 	{
 		Name:       "forest",
@@ -258,12 +226,6 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x5e, 0xea, 0xd4},
 		UploadBorderStart:   [3]uint8{0x22, 0xc5, 0x5e},
 		UploadBorderEnd:     [3]uint8{0x86, 0xef, 0xac},
-		LogoStops: [4][3]uint8{
-			{0x22, 0xc5, 0x5e},
-			{0x4a, 0xde, 0x80},
-			{0x5e, 0xea, 0xd4},
-			{0xbb, 0xf7, 0xd0},
-		},
 	},
 	{
 		Name:       "monochrome",
@@ -293,12 +255,6 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0xa3, 0xa3, 0xa3},
 		UploadBorderStart:   [3]uint8{0x73, 0x73, 0x73},
 		UploadBorderEnd:     [3]uint8{0xd4, 0xd4, 0xd4},
-		LogoStops: [4][3]uint8{
-			{0xff, 0xff, 0xff},
-			{0xe5, 0xe5, 0xe5},
-			{0xa3, 0xa3, 0xa3},
-			{0x73, 0x73, 0x73},
-		},
 	},
 	{
 		Name:       "catppuccin",
@@ -328,12 +284,6 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x89, 0xdc, 0xeb},
 		UploadBorderStart:   [3]uint8{0xa6, 0xe3, 0xa1},
 		UploadBorderEnd:     [3]uint8{0xf9, 0xe2, 0xaf},
-		LogoStops: [4][3]uint8{
-			{0xcb, 0xa6, 0xf7},
-			{0xf5, 0xc2, 0xe7},
-			{0x89, 0xb4, 0xfa},
-			{0x89, 0xdc, 0xeb},
-		},
 	},
 	{
 		Name:       "tokyo-night",
@@ -363,12 +313,6 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x7d, 0xcf, 0xff},
 		UploadBorderStart:   [3]uint8{0x9e, 0xce, 0x6a},
 		UploadBorderEnd:     [3]uint8{0xe0, 0xaf, 0x68},
-		LogoStops: [4][3]uint8{
-			{0xbb, 0x9a, 0xf7},
-			{0x7a, 0xa2, 0xf7},
-			{0x7d, 0xcf, 0xff},
-			{0xf7, 0x76, 0x8e},
-		},
 	},
 	{
 		Name:       "ansi",
@@ -393,7 +337,6 @@ var themes = []Theme{
 		// and hero accents stay saturated and legible.
 		ANSIDownload: [5]string{"4", "12", "6", "14", "14"},
 		ANSIUpload:   [5]string{"2", "10", "3", "11", "11"},
-		ANSILogo:     [4]string{"5", "13", "12", "14"},
 	},
 	{
 		Name:       "rose-pine",
@@ -423,12 +366,6 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x9c, 0xcf, 0xd8},
 		UploadBorderStart:   [3]uint8{0x56, 0x95, 0x6f},
 		UploadBorderEnd:     [3]uint8{0xeb, 0xbc, 0xba},
-		LogoStops: [4][3]uint8{
-			{0xc4, 0xa7, 0xe7}, // Iris
-			{0xeb, 0x6f, 0x92}, // Love
-			{0x9c, 0xcf, 0xd8}, // Foam
-			{0x31, 0x74, 0x8f}, // Pine
-		},
 	},
 	{
 		Name:       "kanagawa",
@@ -458,12 +395,6 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x7e, 0x9c, 0xd8},
 		UploadBorderStart:   [3]uint8{0x76, 0x94, 0x6a},
 		UploadBorderEnd:     [3]uint8{0xc0, 0xa3, 0x6e},
-		LogoStops: [4][3]uint8{
-			{0x95, 0x7f, 0xb8}, // Oni violet
-			{0x7e, 0x9c, 0xd8}, // Crystal blue
-			{0x22, 0x8b, 0x8d}, // Dragon aqua
-			{0x76, 0x94, 0x6a}, // Autumn green
-		},
 	},
 	{
 		Name:       "one-dark",
@@ -493,14 +424,8 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x56, 0xa5, 0x7f},
 		UploadBorderStart:   [3]uint8{0x98, 0xc3, 0x79},
 		UploadBorderEnd:     [3]uint8{0x7f, 0xbb, 0x90},
-		LogoStops: [4][3]uint8{
-			{0x61, 0xaf, 0xef},
-			{0x98, 0xc3, 0x79},
-			{0x56, 0xa5, 0x7f},
-			{0x61, 0xaf, 0xef},
-		},
-		Down: "#61afef",
-		Up:   "#98c379",
+		Down:                "#61afef",
+		Up:                  "#98c379",
 	},
 	{
 		Name:       "everforest",
@@ -530,14 +455,8 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x7f, 0x9c, 0x77},
 		UploadBorderStart:   [3]uint8{0x8f, 0x9c, 0x97},
 		UploadBorderEnd:     [3]uint8{0xb7, 0xc4, 0xbc},
-		LogoStops: [4][3]uint8{
-			{0x4a, 0x7a, 0x58},
-			{0x7f, 0x9c, 0x77},
-			{0x8f, 0x9c, 0x97},
-			{0x4a, 0x7a, 0x58},
-		},
-		Down: "#4a7a58",
-		Up:   "#8f9c97",
+		Down:                "#4a7a58",
+		Up:                  "#8f9c97",
 	},
 	{
 		Name:       "solarized",
@@ -567,14 +486,8 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x2a, 0xa1, 0x98},
 		UploadBorderStart:   [3]uint8{0xb5, 0x89, 0x00},
 		UploadBorderEnd:     [3]uint8{0xcb, 0x4b, 0x16},
-		LogoStops: [4][3]uint8{
-			{0x26, 0x8b, 0xd2},
-			{0x2a, 0xa1, 0x98},
-			{0xb5, 0x89, 0x00},
-			{0xcb, 0x4b, 0x16},
-		},
-		Down: "#268bd2",
-		Up:   "#cb4b16",
+		Down:                "#268bd2",
+		Up:                  "#cb4b16",
 	},
 	{
 		Name:       "monokai",
@@ -604,14 +517,8 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x66, 0xd9, 0x73},
 		UploadBorderStart:   [3]uint8{0xfe, 0xe2, 0x66},
 		UploadBorderEnd:     [3]uint8{0xfd, 0xca, 0x21},
-		LogoStops: [4][3]uint8{
-			{0xa6, 0xe2, 0x2e},
-			{0xfe, 0xe2, 0x66},
-			{0xfd, 0xca, 0x21},
-			{0xa6, 0xe2, 0x2e},
-		},
-		Down: "#a6e22e",
-		Up:   "#fe e268",
+		Down:                "#a6e22e",
+		Up:                  "#fee268",
 	},
 	{
 		Name:       "ayu",
@@ -641,14 +548,8 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x9e, 0xd8, 0xf4},
 		UploadBorderStart:   [3]uint8{0xc0, 0x8f, 0xda},
 		UploadBorderEnd:     [3]uint8{0xa3, 0xc6, 0xf0},
-		LogoStops: [4][3]uint8{
-			{0xf6, 0xc1, 0x77},
-			{0x9e, 0xd8, 0xf4},
-			{0xa3, 0xc6, 0xf0},
-			{0xf6, 0xc1, 0x77},
-		},
-		Down: "#f6c177",
-		Up:   "#9ed8f4",
+		Down:                "#f6c177",
+		Up:                  "#9ed8f4",
 	},
 	{
 		Name:       "github",
@@ -678,14 +579,8 @@ var themes = []Theme{
 		DownloadBorderEnd:   [3]uint8{0x39, 0x9e, 0x63},
 		UploadBorderStart:   [3]uint8{0xdb, 0x7c, 0x9c},
 		UploadBorderEnd:     [3]uint8{0xd4, 0xa6, 0x2a},
-		LogoStops: [4][3]uint8{
-			{0x58, 0xa6, 0xff},
-			{0x39, 0x9e, 0x63},
-			{0xdb, 0x7c, 0x9c},
-			{0x58, 0xa6, 0xff},
-		},
-		Down: "#58a6ff",
-		Up:   "#39a35f",
+		Down:                "#58a6ff",
+		Up:                  "#39a35f",
 	},
 }
 
@@ -759,10 +654,47 @@ func init() {
 	for i := range themes {
 		populateSemanticTokens(&themes[i])
 	}
-	customThemes = LoadCustomThemes()
+	customThemes = loadCustomThemes()
 	for i := range customThemes {
 		populateSemanticTokens(&customThemes[i])
 	}
+}
+
+// ReloadCustomThemes re-reads the custom themes directory so themes added
+// while flow is running appear without a restart. The active theme is
+// re-resolved by name afterward.
+func ReloadCustomThemes() {
+	activeName := ""
+	if activeTheme != nil {
+		activeName = activeTheme.Name
+	}
+	customThemes = loadCustomThemes()
+	for i := range customThemes {
+		populateSemanticTokens(&customThemes[i])
+	}
+	if activeName != "" {
+		SetTheme(activeName)
+	}
+}
+
+// IsKnownTheme reports whether name resolves to a built-in theme, a loaded
+// custom theme, or the legacy "default" alias. Config validation uses it to
+// warn on typos instead of silently falling back to Atelier.
+func IsKnownTheme(name string) bool {
+	if name == "default" {
+		return true
+	}
+	for i := range themes {
+		if themes[i].Name == name {
+			return true
+		}
+	}
+	for i := range customThemes {
+		if customThemes[i].Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 func SetTheme(name string) {
@@ -784,17 +716,6 @@ func SetTheme(name string) {
 	}
 	activeTheme = &themes[0]
 }
-
-// CrossfadeAt is a package-level crossfade token. It is only ever read/written
-// on the UI goroutine (handleKey + View), so no mutex is needed.
-var crossfadeActive bool
-
-// SetCrossfade marks the next ~180ms as a theme crossfade window. The UI fades
-// a full-screen wash over the frame during this window.
-func SetCrossfade(on bool) { crossfadeActive = on }
-
-// Crossfading reports whether a crossfade is in progress.
-func Crossfading() bool { return crossfadeActive }
 
 func ListThemes() []ThemeInfo {
 	builtin := []ThemeInfo{
@@ -870,10 +791,6 @@ func GetTextBrightColor() string {
 	return activeTheme.TextBright
 }
 
-func GetTextMutedColor() string {
-	return activeTheme.TextMuted
-}
-
 func GetTextSoftColor() string {
 	return activeTheme.TextSoft
 }
@@ -898,21 +815,6 @@ func Soft() lipgloss.Style {
 
 func Dim() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(lipgloss.Color(activeTheme.TextDim))
-}
-
-func LogoDotColor(pulse float64) lipgloss.Style {
-	pulse = animate.Clamp01(pulse)
-	if activeTheme.usesANSI() {
-		// No blending available, so the dot flashes from accent to bright white.
-		return lipgloss.NewStyle().Foreground(ansiStop([]string{activeTheme.Accent, activeTheme.TextBright}, pulse))
-	}
-	ra, ga, ba := hexToRGB(activeTheme.Accent)
-	// Peak color: brighten the accent toward white so the dot flashes a neon glow on each sample.
-	br := uint8(float64(ra)*0.30 + 255*0.70)
-	bg := uint8(float64(ga)*0.30 + 255*0.70)
-	bb := uint8(float64(ba)*0.30 + 255*0.70)
-	r, g, b := animate.ColorLerp(ra, ga, ba, br, bg, bb, pulse)
-	return lipgloss.NewStyle().Foreground(lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", r, g, b)))
 }
 
 func Accent() lipgloss.Style {
@@ -944,7 +846,7 @@ func TextDim() lipgloss.Style {
 func DownloadColor(intensity float64) lipgloss.Style {
 	intensity = animate.Clamp01(intensity)
 	if activeTheme.usesANSI() {
-		return lipgloss.NewStyle().Foreground(ansiStop(activeTheme.ANSIDownload[:], intensity))
+		return lipgloss.NewStyle().Foreground(lipgloss.Color(ansiStop(activeTheme.ANSIDownload[:], intensity)))
 	}
 	r, g, b := fiveStopGradient(activeTheme.DownloadStops, intensity)
 	return lipgloss.NewStyle().Foreground(lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", r, g, b)))
@@ -953,16 +855,16 @@ func DownloadColor(intensity float64) lipgloss.Style {
 func UploadColor(intensity float64) lipgloss.Style {
 	intensity = animate.Clamp01(intensity)
 	if activeTheme.usesANSI() {
-		return lipgloss.NewStyle().Foreground(ansiStop(activeTheme.ANSIUpload[:], intensity))
+		return lipgloss.NewStyle().Foreground(lipgloss.Color(ansiStop(activeTheme.ANSIUpload[:], intensity)))
 	}
 	r, g, b := fiveStopGradient(activeTheme.UploadStops, intensity)
 	return lipgloss.NewStyle().Foreground(lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", r, g, b)))
 }
 
-func DownloadBorderColor(intensity float64) lipgloss.Color {
+func DownloadBorderColor(intensity float64) color.Color {
 	intensity = animate.Clamp01(intensity)
 	if activeTheme.usesANSI() {
-		return ansiStop(activeTheme.ANSIDownload[:4], intensity)
+		return lipgloss.Color(ansiStop(activeTheme.ANSIDownload[:4], intensity))
 	}
 	r, g, b := animate.ColorLerp(
 		activeTheme.DownloadBorderStart[0], activeTheme.DownloadBorderStart[1], activeTheme.DownloadBorderStart[2],
@@ -972,10 +874,10 @@ func DownloadBorderColor(intensity float64) lipgloss.Color {
 	return lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", r, g, b))
 }
 
-func UploadBorderColor(intensity float64) lipgloss.Color {
+func UploadBorderColor(intensity float64) color.Color {
 	intensity = animate.Clamp01(intensity)
 	if activeTheme.usesANSI() {
-		return ansiStop(activeTheme.ANSIUpload[:4], intensity)
+		return lipgloss.Color(ansiStop(activeTheme.ANSIUpload[:4], intensity))
 	}
 	r, g, b := animate.ColorLerp(
 		activeTheme.UploadBorderStart[0], activeTheme.UploadBorderStart[1], activeTheme.UploadBorderStart[2],
@@ -988,7 +890,7 @@ func UploadBorderColor(intensity float64) lipgloss.Color {
 func PeakColor(pulse float64) lipgloss.Style {
 	pulse = animate.Clamp01(pulse)
 	if activeTheme.usesANSI() {
-		return lipgloss.NewStyle().Foreground(ansiStop([]string{activeTheme.TextMuted, activeTheme.Accent}, pulse))
+		return lipgloss.NewStyle().Foreground(lipgloss.Color(ansiStop([]string{activeTheme.TextMuted, activeTheme.Accent}, pulse)))
 	}
 	r1, g1, b1 := hexToRGB(activeTheme.TextMuted)
 	r2, g2, b2 := hexToRGB(activeTheme.Accent)
@@ -1003,13 +905,13 @@ func (t *Theme) usesANSI() bool {
 }
 
 // ansiStop picks one palette entry for t, splitting 0..1 evenly across stops.
-func ansiStop(stops []string, t float64) lipgloss.Color {
+func ansiStop(stops []string, t float64) string {
 	t = animate.Clamp01(t)
 	idx := int(t * float64(len(stops)))
 	if idx >= len(stops) {
 		idx = len(stops) - 1
 	}
-	return lipgloss.Color(stops[idx])
+	return stops[idx]
 }
 
 func fiveStopGradient(stops [5][3]uint8, t float64) (uint8, uint8, uint8) {
@@ -1068,9 +970,6 @@ func SubtleHex() string { return activeTheme.TextDim }
 // MutedHex returns the mid-tier text color of the active theme.
 func MutedHex() string { return activeTheme.TextMuted }
 
-// FgHex returns the bright text color of the active theme.
-func FgHex() string { return activeTheme.TextBright }
-
 // DimColor scales a color toward black. Palette-index strings (ANSI themes)
 // are returned unchanged, since there is no RGB to scale and parsing them as
 // hex silently produced black. On those themes the caller's dimness comes
@@ -1115,88 +1014,6 @@ func WarnStyle() lipgloss.Style {
 // BadStyle returns a style for critical / error values (high latency, link down, etc.).
 func BadStyle() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(lipgloss.Color(activeTheme.Bad)).Bold(true)
-}
-
-var logoSrc = []string{
-	"███████╗██╗      ██████╗ ██╗    ██╗",
-	"██╔════╝██║     ██╔═══██╗██║    ██║",
-	"█████╗  ██║     ██║   ██║██║ █╗ ██║",
-	"██╔══╝  ██║     ██║   ██║██║███╗██║",
-	"██║     ███████╗╚██████╔╝╚███╔███╔╝",
-	"╚═╝     ╚══════╝ ╚═════╝  ╚══╝╚══╝ ",
-}
-
-func LogoColored(width int) []string {
-	const logoW = 38
-	if width < logoW {
-		return nil
-	}
-
-	pad := (width - logoW) / 2
-	if pad < 0 {
-		pad = 0
-	}
-	left := strings.Repeat(" ", pad)
-	right := strings.Repeat(" ", width-logoW-pad)
-
-	lines := make([]string, len(logoSrc))
-	for i, line := range logoSrc {
-		rowT := float64(i) / float64(len(logoSrc)-1)
-		var color lipgloss.Color
-		if activeTheme.usesANSI() {
-			color = ansiStop(activeTheme.ANSILogo[:], rowT)
-		} else {
-			r, g, b := fourStopLogoGradient(rowT, 1.0)
-			color = lipgloss.Color(fmt.Sprintf("#%02x%02x%02x", r, g, b))
-		}
-		lines[i] = left + lipgloss.NewStyle().Foreground(color).Bold(true).Render(line) + right
-	}
-	return lines
-}
-
-func fourStopLogoGradient(position, brightness float64) (uint8, uint8, uint8) {
-	position = animate.Clamp01(position)
-	brightness = animate.Clamp01(brightness)
-
-	var r, g, b uint8
-	segment := position * 3.0
-	idx := int(segment)
-	if idx >= 3 {
-		idx = 2
-		segment = 3.0
-	}
-	t := segment - float64(idx)
-
-	r, g, b = animate.ColorLerp(
-		activeTheme.LogoStops[idx][0], activeTheme.LogoStops[idx][1], activeTheme.LogoStops[idx][2],
-		activeTheme.LogoStops[idx+1][0], activeTheme.LogoStops[idx+1][1], activeTheme.LogoStops[idx+1][2],
-		t,
-	)
-
-	r = uint8(math.Min(255, float64(r)*brightness))
-	g = uint8(math.Min(255, float64(g)*brightness))
-	b = uint8(math.Min(255, float64(b)*brightness))
-
-	return r, g, b
-}
-
-const logoSubtitle = "see ur network breathe"
-
-func LogoSubtitle(width int) string {
-	subtitleW := len(logoSubtitle)
-	color := lipgloss.Color(activeTheme.TextMuted)
-	styled := lipgloss.NewStyle().Foreground(color).Render(logoSubtitle)
-
-	pad := (width - subtitleW) / 2
-	if pad < 0 {
-		pad = 0
-	}
-	rightPad := width - subtitleW - pad
-	if rightPad < 0 {
-		rightPad = 0
-	}
-
-	return strings.Repeat(" ", pad) + styled + strings.Repeat(" ", rightPad)
 }
 
 func hexToRGB(hex string) (uint8, uint8, uint8) {

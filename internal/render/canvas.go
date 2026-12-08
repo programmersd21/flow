@@ -22,7 +22,9 @@ type Canvas struct {
 	colors []string
 }
 
-// NewCanvas allocates a canvas. Dimensions below 1 are clamped to 1.
+// NewCanvas allocates a canvas. Dimensions below 1 are clamped to 1, and
+// absurd dimensions (which would overflow the cell count) collapse to 1x1
+// instead of panicking on a negative allocation size.
 func NewCanvas(w, h int) *Canvas {
 	if w <= 0 {
 		w = 1
@@ -30,32 +32,18 @@ func NewCanvas(w, h int) *Canvas {
 	if h <= 0 {
 		h = 1
 	}
+	if int64(w)*int64(h) > 16_000_000 {
+		w, h = 1, 1
+	}
 	size := w * h
 	return &Canvas{W: w, H: h, cells: make([]uint8, size), colors: make([]string, size)}
 }
 
-// Reset clears the canvas, reusing the buffers when they are large enough.
-// This keeps the steady-state render path allocation-free.
-func (c *Canvas) Reset(w, h int) {
-	if w <= 0 {
-		w = 1
-	}
-	if h <= 0 {
-		h = 1
-	}
-	size := w * h
-	c.W, c.H = w, h
-	if cap(c.cells) < size {
-		c.cells = make([]uint8, size)
-		c.colors = make([]string, size)
-		return
-	}
-	c.cells = c.cells[:size]
-	c.colors = c.colors[:size]
-	for i := range c.cells {
-		c.cells[i] = 0
-		c.colors[i] = ""
-	}
+// dotMask[dx][dy] is the braille bit for the sub-cell dot at (dx, dy). Set
+// and HasDot share this one table so they cannot disagree about the mapping.
+var dotMask = [2][4]uint8{
+	{0x01, 0x02, 0x04, 0x40},
+	{0x08, 0x10, 0x20, 0x80},
 }
 
 // Set lights one braille dot. Out-of-range coordinates are ignored.
@@ -63,29 +51,15 @@ func (c *Canvas) Set(x, y int) {
 	if x < 0 || x >= 2*c.W || y < 0 || y >= 4*c.H {
 		return
 	}
-	cx, cy := x/2, y/4
-	dx, dy := x%2, y%4
+	c.cells[(y/4)*c.W+x/2] |= dotMask[x%2][y%4]
+}
 
-	var mask uint8
-	switch {
-	case dx == 0 && dy == 0:
-		mask = 0x01
-	case dx == 0 && dy == 1:
-		mask = 0x02
-	case dx == 0 && dy == 2:
-		mask = 0x04
-	case dx == 0 && dy == 3:
-		mask = 0x40
-	case dx == 1 && dy == 0:
-		mask = 0x08
-	case dx == 1 && dy == 1:
-		mask = 0x10
-	case dx == 1 && dy == 2:
-		mask = 0x20
-	default:
-		mask = 0x80
+// HasDot reports whether the braille dot at (x, y) is lit.
+func (c *Canvas) HasDot(x, y int) bool {
+	if x < 0 || x >= 2*c.W || y < 0 || y >= 4*c.H {
+		return false
 	}
-	c.cells[cy*c.W+cx] |= mask
+	return c.cells[(y/4)*c.W+x/2]&dotMask[x%2][y%4] != 0
 }
 
 // SetColor assigns a color to one cell. Out-of-range cells are ignored.
@@ -105,11 +79,6 @@ func (c *Canvas) Cell(cx, cy int) rune {
 		return rune(0x2800 + int(v))
 	}
 	return ' '
-}
-
-// RenderLines writes the canvas rows into lines (truecolor escapes).
-func (c *Canvas) RenderLines() []string {
-	return c.renderLines(emitTruecolor)
 }
 
 // RenderPlain emits bare braille rows with no escape codes. Used for
@@ -164,13 +133,18 @@ func emitIndexed(sb *strings.Builder, col string) bool {
 	return true
 }
 
-func emitTruecolor(sb *strings.Builder, col string) bool {
-	if col == "" {
-		return false
+// parseRGB parses a "#rrggbb" color. ok is false for palette indices and
+// any other form, which the emitters handle through emitIndexed instead.
+func parseRGB(col string) (r, g, b uint8, ok bool) {
+	if !strings.HasPrefix(col, "#") || len(col) != 7 {
+		return 0, 0, 0, false
 	}
-	if strings.HasPrefix(col, "#") && len(col) == 7 {
-		var r, g, b uint8
-		_, _ = fmt.Sscanf(col, "#%02x%02x%02x", &r, &g, &b)
+	_, _ = fmt.Sscanf(col, "#%02x%02x%02x", &r, &g, &b)
+	return r, g, b, true
+}
+
+func emitTruecolor(sb *strings.Builder, col string) bool {
+	if r, g, b, ok := parseRGB(col); ok {
 		fmt.Fprintf(sb, "\x1b[38;2;%d;%d;%dm", r, g, b)
 		return true
 	}
@@ -234,12 +208,7 @@ func absDiff(a, b uint8) uint8 {
 }
 
 func emit256(sb *strings.Builder, col string) bool {
-	if col == "" {
-		return false
-	}
-	if strings.HasPrefix(col, "#") && len(col) == 7 {
-		var r, g, b uint8
-		_, _ = fmt.Sscanf(col, "#%02x%02x%02x", &r, &g, &b)
+	if r, g, b, ok := parseRGB(col); ok {
 		fmt.Fprintf(sb, "\x1b[38;5;%dm", quantize256(r, g, b))
 		return true
 	}
@@ -250,12 +219,7 @@ func emit256(sb *strings.Builder, col string) bool {
 // nearest palette entry and emitted as classic SGR. Emitting 38;5;N here (as
 // this used to) is a 256-color escape on a terminal that cannot show it.
 func emit16(sb *strings.Builder, col string) bool {
-	if col == "" {
-		return false
-	}
-	if strings.HasPrefix(col, "#") && len(col) == 7 {
-		var r, g, b uint8
-		_, _ = fmt.Sscanf(col, "#%02x%02x%02x", &r, &g, &b)
+	if r, g, b, ok := parseRGB(col); ok {
 		emitPalette16(sb, quantize16(r, g, b))
 		return true
 	}

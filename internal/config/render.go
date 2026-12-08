@@ -25,8 +25,8 @@ func render(c Config) string {
 	p(`refresh     = %q      # sampling interval (e.g. "100ms", "250ms", "1s")`, c.Refresh.String())
 	p(`history     = %d      # samples kept per ring (x4); the ring always retains at least 1h`, c.History)
 	p(`theme       = %q      # atelier | linear | nord | dracula | gruvbox | forest |`, c.Theme)
-	p(`                       # forest | monochrome | catppuccin | tokyo-night | rose-pine |`)
-	p(`                       # kanagawa | ansi`)
+	p(`                       # monochrome | catppuccin | tokyo-night | rose-pine | kanagawa |`)
+	p(`                       # ansi | one-dark | everforest | solarized | monokai | ayu | github`)
 	p(`unit        = %q      # auto | kb | mb | gb`, c.Unit)
 	p(`interface   = %q      # auto or an interface name (e.g. "eth0", "wlan0")`, c.Interface)
 	p(`no_color    = %s     # disable all ANSI color`, boolStr(c.NoColor))
@@ -75,8 +75,9 @@ func render(c Config) string {
 	b.WriteString(`
 # ─── storage ───────────────────────────────────────────────────────────────
 # Named "storage" rather than "history" because the flat key
-#   history = <int seconds>
-# already exists and must keep working (it sets sparkline depth).
+#   history = <int>
+# already exists and must keep working (it sets how many samples per ring
+# the UI keeps).
 `)
 	p(`[storage]`)
 	p(`enabled        = %s    # false stops all writes`, boolPtrStr(c.Storage.Enabled, true))

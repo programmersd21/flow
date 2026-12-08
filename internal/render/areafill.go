@@ -12,6 +12,9 @@ func CatmullRomInterpolate(samples []float64, t float64) float64 {
 	if n == 0 {
 		return 0
 	}
+	if math.IsNaN(t) {
+		return 0
+	}
 	if n == 1 || t <= 0 {
 		return samples[0]
 	}

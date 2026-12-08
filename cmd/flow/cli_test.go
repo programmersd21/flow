@@ -131,8 +131,6 @@ func asExitError(err error, target **exec.ExitError) bool {
 	return false
 }
 
-// ─── trivial modes ───────────────────────────────────────────────────────────
-
 func TestCLIVersion(t *testing.T) {
 	got := runCLI(t, 10*time.Second, "--version")
 	if got.exitCode != 0 {
@@ -174,8 +172,6 @@ func TestCLIUnknownFlagFails(t *testing.T) {
 		t.Errorf("stderr should name the bad flag; got %q", got.stderr)
 	}
 }
-
-// ─── one-shot modes ──────────────────────────────────────────────────────────
 
 func TestCLIOnce(t *testing.T) {
 	skipNetworkTest(t)
@@ -250,8 +246,6 @@ func TestCLIBitsAffectsUnits(t *testing.T) {
 	}
 }
 
-// ─── format ──────────────────────────────────────────────────────────────────
-
 func TestCLIFormat(t *testing.T) {
 	skipNetworkTest(t)
 	got := runCLI(t, 20*time.Second, "--format", "{{.Iface}} {{.Down}} {{.Up}}")
@@ -292,8 +286,6 @@ func TestCLIFormatInvalidTemplate(t *testing.T) {
 	}
 }
 
-// ─── validation ──────────────────────────────────────────────────────────────
-
 func TestCLIInvalidRefresh(t *testing.T) {
 	got := runCLI(t, 10*time.Second, "--refresh", "not-a-duration", "--once")
 	// Either a clean rejection or a clamp-and-warn is acceptable, but it must
@@ -324,8 +316,6 @@ func TestCLIResetHistory(t *testing.T) {
 		t.Errorf("reset-history should confirm; stdout=%q stderr=%q", got.stdout, got.stderr)
 	}
 }
-
-// ─── json ────────────────────────────────────────────────────────────────────
 
 func TestCLIOnceJSON(t *testing.T) {
 	skipNetworkTest(t)
@@ -491,8 +481,6 @@ func TestCLIJSONStreamLinesAreClean(t *testing.T) {
 		}
 	}
 }
-
-// ─── non-fatal flags ─────────────────────────────────────────────────────────
 
 func TestCLIViewAndThemeAndWindowAccepted(t *testing.T) {
 	skipNetworkTest(t)

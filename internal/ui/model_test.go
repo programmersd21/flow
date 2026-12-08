@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/programmersd21/flow/internal/collector"
 	"github.com/programmersd21/flow/internal/config"
 	"github.com/programmersd21/flow/internal/processes"
@@ -63,55 +63,24 @@ func TestFormatBpsExt_EdgeCases(t *testing.T) {
 	}
 }
 
-func TestFormatBpsFixedWidth(t *testing.T) {
-	tests := []struct {
-		bps  float64
-		unit UnitMode
-		bits bool
-	}{
-		{0, UnitAuto, false},
-		{50, UnitAuto, true},
-		{1024, UnitAuto, false},
-		{12345, UnitAuto, true},
-		{1000000, UnitAuto, false},
-		{100000000, UnitAuto, true},
-	}
-
-	for _, tt := range tests {
-		actual := FormatBpsFixedWidth(tt.bps, tt.unit, tt.bits)
-		if len(actual) != 10 {
-			t.Errorf("FormatBpsFixedWidth(%f, %v, %v) length = %d (%q); expected 10", tt.bps, tt.unit, tt.bits, len(actual), actual)
-		}
-		if tt.bits {
-			if !strings.HasSuffix(actual, "b/s") && !strings.HasSuffix(actual, "Kb/s") && !strings.HasSuffix(actual, "Mb/s") && !strings.HasSuffix(actual, "Gb/s") {
-				t.Errorf("FormatBpsFixedWidth(%f, %v, true) = %q does not end with bits unit", tt.bps, tt.unit, actual)
-			}
-		} else {
-			if !strings.HasSuffix(actual, "B/s") && !strings.HasSuffix(actual, "KB/s") && !strings.HasSuffix(actual, "MB/s") && !strings.HasSuffix(actual, "GB/s") {
-				t.Errorf("FormatBpsFixedWidth(%f, %v, false) = %q does not end with bytes unit", tt.bps, tt.unit, actual)
-			}
-		}
-	}
-}
-
-func TestFormatBps_UnitModes(t *testing.T) {
+func TestFormatBpsExt_UnitModes(t *testing.T) {
 	bps := float64(5 * 1024 * 1024) // 5 MB/s
-	if got := FormatBps(bps, UnitKB); got != "5120.0 KB/s" {
-		t.Errorf("FormatBps(5MB, KB) = %q; expected 5120.0 KB/s", got)
+	if got := FormatBpsExt(bps, UnitKB, false); got != "5120.0 KB/s" {
+		t.Errorf("FormatBpsExt(5MB, KB) = %q; expected 5120.0 KB/s", got)
 	}
-	if got := FormatBps(bps, UnitMB); got != "5.0 MB/s" {
-		t.Errorf("FormatBps(5MB, MB) = %q; expected 5.0 MB/s", got)
+	if got := FormatBpsExt(bps, UnitMB, false); got != "5.0 MB/s" {
+		t.Errorf("FormatBpsExt(5MB, MB) = %q; expected 5.0 MB/s", got)
 	}
-	if got := FormatBps(bps, UnitGB); got != "0.005 GB/s" {
-		t.Errorf("FormatBps(5MB, GB) = %q; expected 0.005 GB/s", got)
+	if got := FormatBpsExt(bps, UnitGB, false); got != "0.005 GB/s" {
+		t.Errorf("FormatBpsExt(5MB, GB) = %q; expected 0.005 GB/s", got)
 	}
 }
 
-func TestFormatBps_Precision(t *testing.T) {
+func TestFormatBpsExt_Precision(t *testing.T) {
 	bps := 1.5 * 1024 * 1024 * 1024
-	got := FormatBps(bps, UnitGB)
+	got := FormatBpsExt(bps, UnitGB, false)
 	if !strings.Contains(got, "1.500") {
-		t.Errorf("FormatBps(1.5GB, GB) = %q; expected 1.500 GB/s", got)
+		t.Errorf("FormatBpsExt(1.5GB, GB) = %q; expected 1.500 GB/s", got)
 	}
 }
 
@@ -123,13 +92,13 @@ func TestHelpOverlayKeyFlow(t *testing.T) {
 		var msg tea.KeyMsg
 		switch key {
 		case "?":
-			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}}
+			msg = tea.KeyPressMsg{Text: "?", Code: '?'}
 		case "q":
-			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}}
+			msg = tea.KeyPressMsg{Text: "q", Code: 'q'}
 		case "m":
-			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}}
+			msg = tea.KeyPressMsg{Text: "m", Code: 'm'}
 		case "esc":
-			msg = tea.KeyMsg{Type: tea.KeyEsc}
+			msg = tea.KeyPressMsg{Code: tea.KeyEsc}
 		default:
 			t.Fatalf("unknown key %q", key)
 		}
@@ -172,25 +141,25 @@ func TestChromeToggleWorksOnDashboardAndOverlays(t *testing.T) {
 	m.keys = DefaultKeyMap()
 	pressH := func() {
 		t.Helper()
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}})
+		next, _ := m.Update(tea.KeyPressMsg{Text: "h", Code: 'h'})
 		m = next.(Model)
 	}
 	pressH()
 	if !m.hideChrome {
 		t.Fatal("h should hide screen chrome")
 	}
-	if strings.Contains(stripANSI(m.View()), "q quit") {
+	if strings.Contains(stripANSI(m.View().Content), "q quit") {
 		t.Fatal("hidden chrome should remove the dashboard key footer")
 	}
 	m.over.help = true
-	if strings.Contains(stripANSI(m.View()), "keyboard shortcuts") {
+	if strings.Contains(stripANSI(m.View().Content), "keyboard shortcuts") {
 		t.Fatal("hidden chrome should remove overlay title")
 	}
 	pressH()
 	if m.hideChrome {
 		t.Fatal("h should restore chrome while an overlay is open")
 	}
-	if !strings.Contains(stripANSI(m.View()), "keyboard shortcuts") {
+	if !strings.Contains(stripANSI(m.View().Content), "keyboard shortcuts") {
 		t.Fatal("restored chrome should show overlay title")
 	}
 }
@@ -200,7 +169,7 @@ func TestDisplayModeShortcutsExposeAllDashboardModes(t *testing.T) {
 	m.keys = DefaultKeyMap()
 	press := func(key string) {
 		t.Helper()
-		msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
+		msg := tea.KeyPressMsg{Text: string(key), Code: rune(key[0])}
 		next, _ := m.Update(msg)
 		m = next.(Model)
 	}
@@ -241,7 +210,7 @@ func TestModalViewsKeepKeyboardFocus(t *testing.T) {
 			} else {
 				m.over.iface = true
 			}
-			next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
+			next, _ := m.Update(tea.KeyPressMsg{Text: "2", Code: '2'})
 			m = next.(Model)
 			if m.viewMode != ViewHero {
 				t.Errorf("mode changed behind overlay: %v", m.viewMode)
@@ -252,7 +221,7 @@ func TestModalViewsKeepKeyboardFocus(t *testing.T) {
 			if overlay == "interface" && !m.over.iface {
 				t.Error("interface overlay closed on a non-close key")
 			}
-			next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 			m = next.(Model)
 			if m.over.processes || m.over.iface {
 				t.Error("esc did not close modal overlay")
@@ -266,7 +235,7 @@ func TestThemePickerQCancelsInsteadOfQuitting(t *testing.T) {
 	m.keys = DefaultKeyMap()
 	m.over.themes = true
 	m.over.themeBefore = "default"
-	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	next, cmd := m.Update(tea.KeyPressMsg{Text: "q", Code: 'q'})
 	m = next.(Model)
 	if m.over.themes {
 		t.Fatal("q should close the theme picker")
@@ -292,7 +261,7 @@ func TestCtrlCQuitsFromModalOverlays(t *testing.T) {
 			case "interface":
 				m.over.iface = true
 			}
-			_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+			_, cmd := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 			if cmd == nil {
 				t.Fatal("Ctrl+C should quit from an overlay")
 			}
@@ -319,7 +288,6 @@ func TestSamplingErrorKeepsDashboardAliveAndClearsOnRecovery(t *testing.T) {
 		Interface: "wlan0",
 		DownBps:   10,
 		UpBps:     5,
-		Interval:  0.1,
 	}})
 	m = next.(Model)
 	if m.err != nil {
@@ -336,7 +304,7 @@ func TestPeakPulseFiresAfterReset(t *testing.T) {
 
 	// Deliver a positive sample; because PeakDown was 0, it must trigger a pulse
 	// (previously the `> 0` guard swallowed it).
-	sm := sampleMsg{Sample: sampler.Sample{DownBps: 5_000_000, UpBps: 1_000_000, Interface: "eth0", Interval: 1.0}}
+	sm := sampleMsg{Sample: sampler.Sample{DownBps: 5_000_000, UpBps: 1_000_000, Interface: "eth0"}}
 	nm, _ := m.Update(sm)
 	newModel := nm.(Model)
 
@@ -374,7 +342,6 @@ func TestModelAccountsBytesFromCumulativeCounters(t *testing.T) {
 			Interface: "wlan0",
 			DownBps:   1_000_000,
 			UpBps:     500_000,
-			Interval:  4,
 			DownTotal: totalDown,
 			UpTotal:   totalUp,
 		}})
@@ -431,19 +398,19 @@ func TestInterfaceCycleStartsAtCurrentInterface(t *testing.T) {
 	m.iface = newIfaceState(all, "lo")
 	m.samplerCtx = func() {}
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	next, _ := m.Update(tea.KeyPressMsg{Text: "i", Code: 'i'})
 	m = next.(Model)
 	if m.iface.name != "eth0" {
 		t.Fatalf("first i press selected %q, want eth0", m.iface.name)
 	}
 
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	next, _ = m.Update(tea.KeyPressMsg{Text: "i", Code: 'i'})
 	m = next.(Model)
 	if m.iface.name != "wlan0" {
 		t.Fatalf("second i press selected %q, want wlan0", m.iface.name)
 	}
 
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	next, _ = m.Update(tea.KeyPressMsg{Text: "i", Code: 'i'})
 	m = next.(Model)
 	if m.iface.name != "lo" {
 		t.Fatalf("third i press selected %q, want lo (wrap)", m.iface.name)
@@ -457,7 +424,7 @@ func TestInterfaceCycleDoesNotSkipFirstWhenNameUnlisted(t *testing.T) {
 	m.iface = newIfaceState([]string{"eth0", "wlan0"}, "auto")
 	m.samplerCtx = func() {}
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	next, _ := m.Update(tea.KeyPressMsg{Text: "i", Code: 'i'})
 	m = next.(Model)
 	if m.iface.name != "eth0" {
 		t.Fatalf("first i press with unlisted current selected %q, want eth0", m.iface.name)
@@ -472,7 +439,7 @@ func TestInterfaceListRefreshHandlesHotplug(t *testing.T) {
 
 	next, _ := m.Update(ifaceListMsg{all: []string{"lo", "eth0", "usb0"}})
 	m = next.(Model)
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	next, _ = m.Update(tea.KeyPressMsg{Text: "i", Code: 'i'})
 	m = next.(Model)
 	if m.iface.name != "eth0" {
 		t.Fatalf("cycle after hotplug selected %q, want eth0", m.iface.name)
@@ -486,7 +453,7 @@ func TestInterfaceListRefreshHandlesHotplug(t *testing.T) {
 	if m.iface.idx != -1 {
 		t.Fatalf("missing selected interface idx = %d, want -1", m.iface.idx)
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	next, _ = m.Update(tea.KeyPressMsg{Text: "i", Code: 'i'})
 	m = next.(Model)
 	if m.iface.name != "lo" {
 		t.Fatalf("cycle after unplug selected %q, want lo", m.iface.name)
@@ -531,7 +498,7 @@ func TestInterfaceDetailErrorClosesCleanlyWithToast(t *testing.T) {
 		t.Fatal("successful reload should populate detail data")
 	}
 	m.over.iface = true
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "aa:bb:cc:dd:ee:ff") || !strings.Contains(view, "1500") {
 		t.Fatalf("detail view missing fields:\n%s", view)
 	}
@@ -574,7 +541,7 @@ func TestInterfaceDetailLoadingState(t *testing.T) {
 	m.over.iface = true
 	m.over.ifaceDetail = nil
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "loading interface details") {
 		t.Fatalf("expected loading state, got:\n%s", view)
 	}
@@ -598,14 +565,34 @@ func TestFailedPingIsReportedAsTimeout(t *testing.T) {
 	m.cfg.Latency.Targets = []string{"1.1.1.1"}
 	m.rates.pingLatency = 0
 
-	next, _ := m.Update(pingMsg{ok: false})
+	next, _ := m.Update(pingMsg{ok: false, timeout: true})
 	m = next.(Model)
 	if !m.rates.pingFailed {
 		t.Fatal("failed probe must set the failure state")
 	}
-	label := pingInlineLabel(m)
+	label := renderStatsLine(m)
 	if !strings.Contains(label, "timeout") || strings.Contains(label, "0ms") {
 		t.Fatalf("failed probe rendered as %q, want timeout (not 0ms)", label)
+	}
+}
+
+// A non-timeout failure (DNS, refused, no route) must not be mislabeled as
+// a timeout: the user needs to know the target itself is unreachable in a
+// different way.
+func TestFailedPingNonTimeoutIsNotLabeledTimeout(t *testing.T) {
+	m := newTestModel(t, 80, 24)
+	m.cfg.Latency.Enabled = true
+	m.cfg.Latency.Targets = []string{"1.1.1.1"}
+	m.rates.pingLatency = 0
+
+	next, _ := m.Update(pingMsg{ok: false})
+	m = next.(Model)
+	label := stripANSI(renderStatsLine(m))
+	if strings.Contains(label, "timeout") || strings.Contains(label, "0ms") {
+		t.Fatalf("non-timeout failure rendered as %q, want failed (not timeout/0ms)", label)
+	}
+	if !strings.Contains(label, "failed") {
+		t.Fatalf("non-timeout failure rendered as %q, want failed", label)
 	}
 }
 
@@ -627,7 +614,7 @@ func TestSamplerRestartRearmsWait(t *testing.T) {
 
 	m.keys = DefaultKeyMap()
 	m.samplerCtx = func() {}
-	next, keyCmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'-'}})
+	next, keyCmd := m.Update(tea.KeyPressMsg{Text: "-", Code: '-'})
 	if keyCmd != nil {
 		t.Fatal("refresh change must not start a second concurrent sample wait")
 	}
@@ -646,7 +633,7 @@ func TestSettingsMenuTogglesAndPersists(t *testing.T) {
 	m.keys = DefaultKeyMap()
 	m.cfg = cfg
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
+	next, _ := m.Update(tea.KeyPressMsg{Text: "o", Code: 'o'})
 	m = next.(Model)
 	if !m.over.settings {
 		t.Fatal("o did not open settings")
@@ -656,7 +643,7 @@ func TestSettingsMenuTogglesAndPersists(t *testing.T) {
 	if m.cfg.DigitShadingEnabled() {
 		t.Fatal("big-digit shading must default off")
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(Model)
 	if !m.cfg.DigitShadingEnabled() {
 		t.Fatal("enter did not enable big-digit shading")
@@ -665,10 +652,47 @@ func TestSettingsMenuTogglesAndPersists(t *testing.T) {
 		t.Fatalf("settings were not persisted: %v", err)
 	}
 
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = next.(Model)
 	if m.over.settings {
 		t.Fatal("esc did not close settings")
+	}
+}
+
+// Regression test for the Bubble Tea v2 migration: the spacebar stringifies
+// as "space", not " ", so String() matching silently stopped toggling
+// settings (and scrolling help). Space must behave like enter here.
+func TestSettingsMenuTogglesWithSpacebar(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FLOW_CONFIG", filepath.Join(dir, "config.toml"))
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	m := newTestModel(t, 100, 30)
+	m.keys = DefaultKeyMap()
+	m.cfg = cfg
+
+	next, _ := m.Update(tea.KeyPressMsg{Text: "o", Code: 'o'})
+	m = next.(Model)
+	if !m.cfg.DigitShadingEnabled() {
+		next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+		m = next.(Model)
+	}
+	if !m.cfg.DigitShadingEnabled() {
+		t.Fatal("spacebar did not toggle big-digit shading on")
+	}
+	// And space in help scrolls down a page.
+	m.over.settings = false
+	next, _ = m.Update(tea.KeyPressMsg{Text: "?", Code: '?'})
+	m = next.(Model)
+	if !m.over.help {
+		t.Fatal("? did not open help")
+	}
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	m = next.(Model)
+	if m.over.helpScroll != 5 {
+		t.Fatalf("helpScroll after spacebar = %d, want 5", m.over.helpScroll)
 	}
 }
 
@@ -679,7 +703,7 @@ func TestProcessOverlayScrollsWithJK(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		m.procs = append(m.procs, processes.Info{PID: i, Name: "p", Connections: 1})
 	}
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	next, _ := m.Update(tea.KeyPressMsg{Text: "j", Code: 'j'})
 	m = next.(Model)
 	if m.over.procScroll != 1 {
 		t.Fatalf("j did not scroll processes: %d", m.over.procScroll)
@@ -687,7 +711,7 @@ func TestProcessOverlayScrollsWithJK(t *testing.T) {
 	if !m.over.processes {
 		t.Fatal("j closed the processes overlay")
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
+	next, _ = m.Update(tea.KeyPressMsg{Text: "k", Code: 'k'})
 	m = next.(Model)
 	if m.over.procScroll != 0 {
 		t.Fatalf("k did not scroll back: %d", m.over.procScroll)
@@ -705,12 +729,12 @@ func TestProcessesErrorKeepsStaleRowsAndOffersRetry(t *testing.T) {
 	if m.over.procErr == nil {
 		t.Fatal("expected process error to be stored")
 	}
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "refresh failed") || !strings.Contains(view, "curl") {
 		t.Fatalf("stale rows or warning missing:\n%s", view)
 	}
 
-	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+	next, cmd := m.Update(tea.KeyPressMsg{Text: "r", Code: 'r'})
 	m = next.(Model)
 	if m.over.procErr != nil {
 		t.Fatal("r should clear the visible error before retrying")
@@ -727,7 +751,7 @@ func TestProcessesErrorWithoutRowsIsActionable(t *testing.T) {
 
 	next, _ := m.Update(processesMsg{err: errors.New("permission denied")})
 	m = next.(Model)
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "failed to read network processes") {
 		t.Fatalf("missing process failure state:\n%s", view)
 	}
@@ -742,7 +766,7 @@ func TestRefreshKeysRearmSamplerWait(t *testing.T) {
 		t.Fatalf("refreshInterval = %v, want 100ms", m.refreshInterval)
 	}
 	oldGen := m.samplerGen
-	nm, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'+'}})
+	nm, cmd := m.Update(tea.KeyPressMsg{Text: "+", Code: '+'})
 	if cmd != nil {
 		t.Fatal("'+' must not arm a second wait; the restart message re-arms")
 	}
@@ -780,7 +804,7 @@ func TestRefreshKeysRearmSamplerWait(t *testing.T) {
 	// At the fastest step there is no restart and no generation change.
 	model.refreshInterval = 25 * time.Millisecond
 	genBefore := model.samplerGen
-	nm, cmd = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'+'}})
+	nm, cmd = model.Update(tea.KeyPressMsg{Text: "+", Code: '+'})
 	if cmd != nil {
 		t.Fatal("'+' at the fastest interval armed a sampler wait")
 	}

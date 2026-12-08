@@ -29,6 +29,10 @@ func Clamp01(t float64) float64 {
 	return t
 }
 
+// Spring advances current toward target over dt seconds, carrying momentum
+// in *velocity between calls. Callers own the velocity variable and pass the
+// real elapsed time; a nil velocity snaps straight to target. Non-finite
+// inputs collapse to a sane value instead of poisoning the display.
 func Spring(current, target float64, velocity *float64, dt float64) float64 {
 	if math.IsNaN(target) || math.IsInf(target, 0) {
 		target = 0

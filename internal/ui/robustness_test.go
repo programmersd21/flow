@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 // The invariant under test: for any terminal geometry and any model state,
@@ -130,7 +130,7 @@ func TestOverlaysNeverExceedTerminal(t *testing.T) {
 				case "toast":
 					// A toast borrows the dashboard status row, so exercise the
 					// full View path rather than the raw content lines.
-					out = m.View()
+					out = m.View().Content
 				}
 				lines := strings.Split(out, "\n")
 				if len(lines) > h {
@@ -155,12 +155,13 @@ func TestNoColorAndReducedMotionMustNotPanic(t *testing.T) {
 			m.noAnim = noAnim
 			m.showGrid = showGrid
 			m.colorCap = 0 // CapNone
-			for _, mode := range allModes {
-				out := m.View()
-				if strings.Contains(out, "\x1b[38;2;") {
-					t.Errorf("noAnim=%v grid=%v mode=%v emitted truecolor",
-						noAnim, showGrid, mode)
-				}
+			for range allModes {
+				// Lip Gloss v2 styles emit full-fidelity color and the
+				// program downsamples at the output layer (ASCII when
+				// --no-color is set), so the invariant here is only
+				// that every mode renders. Graph-level CapNone output
+				// without escapes is covered in internal/render tests.
+				_ = m.View().Content
 			}
 		}
 	}

@@ -1,6 +1,6 @@
-// internal/history/ring.go — fixed-size ring buffer for sparkline data.
-// The backing buffer is allocated once; Push is allocation-free, while Slice
-// allocates a snapshot copy for the caller.
+// Fixed-size ring buffer for sparkline data. The backing buffer is allocated
+// once; Push is allocation-free, while Slice allocates a snapshot copy for
+// the caller.
 
 package history
 
@@ -49,15 +49,6 @@ func (r *Ring) Reset() {
 	r.n = 0
 }
 
-// Last returns the most recently pushed value, or 0 if empty.
-func (r *Ring) Last() float64 {
-	if r.n == 0 {
-		return 0
-	}
-	idx := (r.head + r.n - 1) % r.size
-	return r.buf[idx]
-}
-
 // Tracker keeps session peak and today totals.
 type Tracker struct {
 	PeakDown  float64
@@ -94,16 +85,6 @@ func (t *Tracker) recordPeaks(downBps, upBps float64) {
 	if upBps > t.PeakUp {
 		t.PeakUp = upBps
 	}
-}
-
-// Record updates peaks and today totals. intervalSecs is the sample interval.
-// It is kept for callers that only have smoothed rates; byte accounting should
-// use RecordBytes so overlapping display windows cannot double-count traffic.
-func (t *Tracker) Record(downBps, upBps, intervalSecs float64) {
-	t.rollDay()
-	t.recordPeaks(downBps, upBps)
-	t.TodayDown += downBps * intervalSecs
-	t.TodayUp += upBps * intervalSecs
 }
 
 // RecordBytes adds exact non-overlapping byte deltas to today's totals while

@@ -8,7 +8,6 @@ import (
 	"github.com/programmersd21/flow/internal/theme"
 )
 
-// ─── render-path audit ───────────────────────────────────────────────────────
 //
 // These tests lock the invariants the hero waveform depends on. They exist
 // because the render pipeline changed shape several times and each change
@@ -32,7 +31,7 @@ func TestAreaFillFaithfulMapping(t *testing.T) {
 	dots := 0
 	for y := 0; y < 4*c.H; y++ {
 		for x := 0; x < 2*c.W; x++ {
-			if cellHasDot(c, x, y) {
+			if c.HasDot(x, y) {
 				dots++
 			}
 		}
@@ -47,7 +46,7 @@ func TestAreaFillFaithfulMapping(t *testing.T) {
 	// full height: every dot row filled
 	for x := 0; x < 2*c2.W; x++ {
 		for y := 0; y < 4*c2.H; y++ {
-			if !cellHasDot(c2, x, y) {
+			if !c2.HasDot(x, y) {
 				t.Fatalf("full fill left a gap at (%d,%d)", x, y)
 			}
 		}
@@ -57,7 +56,7 @@ func TestAreaFillFaithfulMapping(t *testing.T) {
 	render.DrawAreaFill(c3, []float64{0, 0, 0}, false)
 	for x := 0; x < 2*c3.W; x++ {
 		for y := 0; y < 4*c3.H; y++ {
-			if cellHasDot(c3, x, y) {
+			if c3.HasDot(x, y) {
 				t.Fatalf("zero fill painted a dot at (%d,%d)", x, y)
 			}
 		}
@@ -77,7 +76,7 @@ func TestColorRowsDoesNotTouchEmptyCells(t *testing.T) {
 			_ = c.Cell(cx, cy)
 		}
 	}
-	lines := c.RenderLines()
+	lines := c.RenderLinesCap(render.CapTrue)
 	if len(lines) != c.H {
 		t.Errorf("expected %d lines, got %d", c.H, len(lines))
 	}

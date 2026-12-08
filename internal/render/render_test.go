@@ -52,14 +52,14 @@ func TestCatmullRomInterpolate(t *testing.T) {
 
 func TestAreaFill(t *testing.T) {
 	c := NewCanvas(10, 4)
-	lut := NewGradientLUT(RGB{10, 20, 30}, RGB{100, 200, 255}, 16)
+	lut := &LUT{Steps: []RGB{{10, 20, 30}, {100, 200, 255}}}
 	samples := []float64{0.2, 0.5, 0.8, 1.0, 0.6, 0.3}
 
 	DrawAreaFill(c, samples, false)
 	ColorRows(c, lut, false)
-	lines := c.RenderLines()
+	lines := c.RenderLinesCap(CapTrue)
 	if len(lines) != 4 {
-		t.Fatalf("RenderLines count = %d, want 4", len(lines))
+		t.Fatalf("RenderLinesCap count = %d, want 4", len(lines))
 	}
 	// bottom row must be filled (baseline), top row partial
 	if strings.TrimSpace(stripSeq(lines[3])) == "" {
@@ -82,35 +82,19 @@ func TestSmooth(t *testing.T) {
 	}
 }
 
-func TestGradientLUT(t *testing.T) {
-	lut := NewGradientLUT(RGB{0, 0, 0}, RGB{255, 255, 255}, 32)
-	if len(lut.Steps) != 32 {
-		t.Fatalf("steps = %d", len(lut.Steps))
+func TestLUTSampleClampsFraction(t *testing.T) {
+	lut := &LUT{Steps: []RGB{{255, 255, 255}, {191, 191, 191}, {128, 128, 128}, {64, 64, 64}, {0, 0, 0}}}
+	if got := lut.Sample(0); got != (RGB{255, 255, 255}) {
+		t.Errorf("t=0 -> %v", got)
 	}
-	if lut.Sample(0) != (RGB{0, 0, 0}) {
-		t.Errorf("t=0 -> %v", lut.Sample(0))
+	if got := lut.Sample(1); got != (RGB{0, 0, 0}) {
+		t.Errorf("t=1 -> %v", got)
 	}
-	if lut.Sample(1) != (RGB{255, 255, 255}) {
-		t.Errorf("t=1 -> %v", lut.Sample(1))
+	if got := lut.Sample(-1); got != (RGB{255, 255, 255}) {
+		t.Errorf("t=-1 -> %v, want first step", got)
 	}
-	mid := lut.Sample(0.5)
-	if mid.R < 100 || mid.R > 160 {
-		t.Errorf("midpoint = %v, want ~128", mid)
-	}
-}
-
-// A bright-to-dark ramp used to wrap in the uint8 subtraction (end-start) and
-// snap back to bright at the midpoint. The values here are the exact output a
-// correct linear interpolation produces.
-func TestGradientLUTDescendingDoesNotWrap(t *testing.T) {
-	lut := NewGradientLUT(RGB{255, 255, 255}, RGB{0, 0, 0}, 5)
-	want := []RGB{
-		{255, 255, 255}, {191, 191, 191}, {128, 128, 128}, {64, 64, 64}, {0, 0, 0},
-	}
-	for i, w := range want {
-		if got := lut.Steps[i]; got != w {
-			t.Errorf("step %d = %v, want %v", i, got, w)
-		}
+	if got := lut.Sample(2); got != (RGB{0, 0, 0}) {
+		t.Errorf("t=2 -> %v, want last step", got)
 	}
 }
 
@@ -241,22 +225,26 @@ func TestRenderPlainHasNoEscapes(t *testing.T) {
 func stripSeq(s string) string {
 	var sb strings.Builder
 	for i := 0; i < len(s); i++ {
-		if s[i] == 0x1b {
-			j := i + 1
-			for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
-				j++
-			}
-			i = j
+		if s[i] != 0x1b {
+			sb.WriteByte(s[i])
 			continue
 		}
-		sb.WriteByte(s[i])
+		// Skip a CSI sequence: ESC '[' then parameter bytes up to a final
+		// byte (0x40-0x7e). '[' is itself in the final range.
+		i++
+		if i < len(s) && s[i] == '[' {
+			i++
+			for i < len(s) && (s[i] < 0x40 || s[i] > 0x7e) {
+				i++
+			}
+		}
 	}
 	return sb.String()
 }
 
 func BenchmarkCanvasRenderLines(b *testing.B) {
 	c := NewCanvas(100, 12)
-	lut := NewGradientLUT(RGB{0, 100, 200}, RGB{200, 240, 255}, 32)
+	lut := &LUT{Steps: []RGB{{0, 100, 200}, {200, 240, 255}}}
 	samples := make([]float64, 40)
 	for i := range samples {
 		samples[i] = 0.5
@@ -266,12 +254,11 @@ func BenchmarkCanvasRenderLines(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = c.RenderLines()
+		_ = c.RenderLinesCap(CapTrue)
 	}
 }
 
 func BenchmarkCanvasDrawAreaFill(b *testing.B) {
-	c := NewCanvas(100, 12)
 	samples := make([]float64, 40)
 	for i := range samples {
 		samples[i] = float64(i) / 40.0
@@ -279,7 +266,7 @@ func BenchmarkCanvasDrawAreaFill(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		c.Reset(100, 12)
+		c := NewCanvas(100, 12)
 		DrawAreaFill(c, samples, false)
 	}
 }

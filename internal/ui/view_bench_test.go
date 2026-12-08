@@ -10,7 +10,7 @@ func BenchmarkModelViewHero(b *testing.B) {
 	b.ResetTimer()
 
 	for i := 0; i < b.N; i++ {
-		_ = m.View()
+		_ = m.View().Content
 	}
 }
 
@@ -21,6 +21,6 @@ func BenchmarkModelViewCompact(b *testing.B) {
 	b.ResetTimer()
 
 	for i := 0; i < b.N; i++ {
-		_ = m.View()
+		_ = m.View().Content
 	}
 }
