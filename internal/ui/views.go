@@ -660,9 +660,9 @@ func renderProcesses(m Model) string {
 	}
 	contentW := min(max(w-8, 28), heroMaxWidth)
 
-	title := theme.Title().Bold(true).Render("network") + "  " + theme.Dim().Render("active processes")
+	title := theme.Title().Bold(true).Render("network") + "  " + theme.Dim().Render("processes by open connections")
 	var rows []string
-	status := theme.Dim().Render("live socket activity")
+	status := theme.Dim().Render("TCP connections per process — counts, not bandwidth")
 	if m.over.procErr != nil && len(m.procs) > 0 {
 		status += "  " + theme.BadStyle().Render("refresh failed")
 	}
@@ -673,7 +673,7 @@ func renderProcesses(m Model) string {
 	if m.over.procErr != nil && len(m.procs) == 0 {
 		rows = append(rows, "  "+theme.BadStyle().Render("failed to read network processes: "+processErrorText(m.over.procErr)))
 	} else if len(m.procs) == 0 {
-		rows = append(rows, "  "+theme.Muted().Render("no network processes detected"))
+		rows = append(rows, "  "+theme.Muted().Render("no processes with open connections detected"))
 	} else {
 		maxRows := h - 10
 		if maxRows < 5 {

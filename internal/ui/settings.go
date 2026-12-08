@@ -143,9 +143,16 @@ func renderSettings(m Model) string {
 		if len(label) < 18 {
 			label += strings.Repeat(" ", 18-len(label))
 		}
-		state := theme.Dim().Render("off")
+		// Fixed-width state field ("on " vs "off"): without it, toggling the
+		// widest row changes the modal's width and the whole box jumps
+		// sideways.
+		stateText := "off"
 		if item.get(m) {
-			state = theme.GoodStyle().Render("on")
+			stateText = "on "
+		}
+		state := theme.Dim().Render(stateText)
+		if item.get(m) {
+			state = theme.GoodStyle().Render(stateText)
 		}
 		line := "  " + label + "  " + state + "  " + theme.Muted().Render(item.desc)
 		if i == index {
@@ -159,7 +166,15 @@ func renderSettings(m Model) string {
 	if !m.hideChrome {
 		rows = append(rows, "")
 		if m.over.toast != "" {
-			rows = append(rows, "  "+theme.BadStyle().Render(m.over.toast))
+			// Bound the toast to the widest item row so a long save error
+			// cannot widen (and shift) the modal either.
+			maxRowW := 0
+			for _, r := range rows {
+				if w := lipgloss.Width(r); w > maxRowW {
+					maxRowW = w
+				}
+			}
+			rows = append(rows, "  "+theme.BadStyle().Render(truncate(m.over.toast, maxRowW-2)))
 		} else {
 			rows = append(rows, "  "+theme.Dim().Render("changes are saved to your config"))
 		}

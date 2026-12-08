@@ -332,6 +332,7 @@ func TestCLIOnceJSON(t *testing.T) {
 		"status", "timestamp", "interface",
 		"download_bps", "upload_bps", "download_human", "upload_human",
 		"peak_down_bps", "peak_up_bps", "unit_display",
+		"download_bytes_per_second", "upload_bytes_per_second",
 	} {
 		if _, ok := doc[k]; !ok {
 			t.Errorf("JSON is missing required field %q; got keys %v", k, keysOf(doc))
@@ -349,6 +350,16 @@ func TestCLIOnceJSON(t *testing.T) {
 		if v < 0 {
 			t.Errorf("%s = %v, must not be negative", k, v)
 		}
+	}
+	// The correctly-named byte-rate fields are aliases of the legacy
+	// *_bps fields (which carry bytes/sec) and must agree exactly.
+	if doc["download_bytes_per_second"] != doc["download_bps"] {
+		t.Errorf("download_bytes_per_second = %v, want == download_bps %v",
+			doc["download_bytes_per_second"], doc["download_bps"])
+	}
+	if doc["upload_bytes_per_second"] != doc["upload_bps"] {
+		t.Errorf("upload_bytes_per_second = %v, want == upload_bps %v",
+			doc["upload_bytes_per_second"], doc["upload_bps"])
 	}
 	ts, _ := doc["timestamp"].(string)
 	if _, err := time.Parse(time.RFC3339, ts); err != nil {

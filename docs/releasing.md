@@ -5,7 +5,7 @@ that still live outside this repository (Homebrew tap, AUR).
 
 ## cutting a release
 
-1. Bump `VERSION` (the single source of truth, currently `1.0.0`) and
+1. Bump `VERSION` (the single source of truth, currently `1.1.0`) and
    update `package.nix` to match: its `version` field is hardcoded, and
    `vendorHash` must be refreshed for the new module graph. `nix build
    .#flow` fails with the correct hash in its error output when the stored

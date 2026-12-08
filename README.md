@@ -55,7 +55,7 @@
 
 flow watches your network traffic and draws it as a mirrored waveform:
 download above a center axis, upload below it. Big numbers show the current
-rate, peaks, and the day's totals. Latency, the busiest processes, and your
+rate, peaks, and the day's totals. Latency, processes by connection count, and your
 open ports are one keypress away.
 
 Most network monitors answer "how much traffic?" flow is interested in the
@@ -138,7 +138,10 @@ built-in themes live, or drop a custom TOML theme into your config directory
 
 - `i` cycles interfaces. `I` shows details: addresses, hardware address,
   link state, and MTU.
-- `n` lists network processes with connection counts, sorted busiest first.
+- `n` lists processes by open TCP connection count, most connections first.
+  Counts are connections, not bandwidth: flow cannot attribute bytes to a
+  process on its platforms, so this ranks socket activity, not traffic.
+  Listening sockets belong to the ports view (`l`) and don't count here.
   `r` reloads; failures are reported instead of failing silently.
 - `l` lists open ports: listening TCP and bound UDP sockets on IPv4 and
   IPv6, with binding scope, process name, and PID when the OS permits.
@@ -157,9 +160,13 @@ built-in themes live, or drop a custom TOML theme into your config directory
 ### History
 
 - Session peaks and daily totals, persisted to `stats.json` and restored on
-  the next launch. Totals accumulate from non-overlapping counter deltas,
-  so dropped display samples, interface switches, and pauses do not lose or
-  double-count traffic.
+  the next launch. Totals accumulate from non-overlapping counter deltas
+  observed while flow is running, attributed per interface and summed for
+  display, so dropped display samples, interface switches, and pauses do
+  not lose or double-count traffic. Traffic that flows while flow is not
+  running is not counted: OS lifetime counters reset on reboot and their
+  interface identities are not stable enough to reconstruct downtime
+  honestly.
 - `r` twice resets peaks and totals. `flow --reset-history` clears the
   persisted file from the command line.
 
@@ -320,7 +327,7 @@ Overlays (each keeps keyboard focus until closed with `esc` or `q`):
 | `o` | settings | `j`/`k` move, `enter` toggles, saved immediately |
 | `t` | theme picker | `j`/`k` previews live, `enter` applies and saves, `esc` reverts |
 | `I` | interface details | `r` reloads while open |
-| `n` | network processes | `r` reloads, keeps previous rows on failure |
+| `n` | processes by connections | `r` reloads, keeps previous rows on failure |
 | `l` | open ports | `/` filter, `s` sort, `r` refresh, auto-refresh every 5s |
 
 On narrow or short terminals flow steps down to smaller layouts (and
@@ -340,7 +347,7 @@ for context-dependent behavior.
 | `o` | settings menu |
 | `t` | theme picker |
 | `i` / `I` | cycle interface / interface details |
-| `n` / `l` | network processes / open ports |
+| `n` / `l` | processes by connections / open ports |
 | `p` | pause or resume sampling |
 | `r` | reset peaks and totals (press twice, dashboard only); reload (inside processes, interface, and ports overlays) |
 | `w` | cycle graph time window (1m to 24h) |

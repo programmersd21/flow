@@ -30,9 +30,12 @@ type Info struct {
 	Connections int
 }
 
-// List enumerates TCP endpoints (established connections and listeners),
-// groups them by PID, resolves process names, and returns them sorted by
-// connection count descending.
+// List enumerates TCP connections, groups them by PID, resolves process
+// names, and returns them sorted by connection count descending. Only
+// peer-connected sockets count toward the ranking: listening sockets are
+// served by the ports view instead, so an idle daemon holding a listener
+// cannot outrank a process with real traffic. Counts are connections, not
+// bytes: flow cannot attribute throughput per process on its platforms.
 func List() ([]Info, error) {
 	return ListContext(context.Background())
 }
@@ -75,13 +78,14 @@ func ListContext(ctx context.Context) ([]Info, error) {
 
 // countByPID groups live connections by owning PID. Connections with no PID
 // (hidden by permissions) are counted separately so callers can tell
-// "nothing found" from "cannot tell". Only live endpoints count: TIME_WAIT
-// and other transient states would inflate counts with long-dead sockets.
+// "nothing found" from "cannot tell". Only peer-connected sockets count:
+// LISTEN sockets belong to the ports view, and transient states (TIME_WAIT
+// and friends) would inflate counts with long-dead sockets.
 func countByPID(conns []net.ConnectionStat) (map[int]int, int) {
 	pidCount := make(map[int]int)
 	unknown := 0
 	for _, c := range conns {
-		if c.Status != "ESTABLISHED" && c.Status != "LISTEN" && c.Status != "SYN_SENT" {
+		if c.Status != "ESTABLISHED" && c.Status != "SYN_SENT" {
 			continue
 		}
 		if c.Pid > 0 {

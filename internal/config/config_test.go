@@ -475,3 +475,26 @@ func TestSaveRefusedAfterParseFailure(t *testing.T) {
 		t.Errorf("config file was modified despite failed load:\n%s", after)
 	}
 }
+
+// Reserved sections parse for compatibility but have no behavior: loading
+// them must warn plainly (values kept, not cleared) instead of implying a
+// working feature.
+func TestReservedSectionsWarn(t *testing.T) {
+	cfg := loadFrom(t, "[geoip]\ndb_path = \"/tmp/geo.mmdb\"\n[processes]\nresolve_dns = true\n")
+	if cfg.GeoIP.DBPath != "/tmp/geo.mmdb" {
+		t.Errorf("geoip.db_path = %q, want preserved", cfg.GeoIP.DBPath)
+	}
+	if !cfg.Processes.ResolveDNS {
+		t.Error("processes.resolve_dns must be preserved")
+	}
+	joined := strings.Join(cfg.Warnings(), "; ")
+	for _, want := range []string{"geoip.db_path", "processes.resolve_dns", "not used"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("warnings %q do not mention %q", joined, want)
+		}
+	}
+	// Defaults stay quiet: no warning spam for users who never set them.
+	if got := loadFrom(t, ""); len(got.Warnings()) != 0 {
+		t.Errorf("empty config produced warnings %v, want none", got.Warnings())
+	}
+}

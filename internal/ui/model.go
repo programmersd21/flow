@@ -132,6 +132,10 @@ type rateState struct {
 	// rollingMax decays so the graph ceiling follows recent peaks rather than
 	// a single spike seen hours ago.
 	rollingMaxDown, rollingMaxUp float64
+	// ceilDown/ceilUp are the stabilized display ceilings: they jump up
+	// immediately when graphScale asks for more headroom, but fall slowly
+	// toward it, so the visible history does not rescale every frame.
+	ceilDown, ceilUp float64
 	// pulses decay after a peak and are used for emphasis.
 	samplePulse, downPulse, upPulse float64
 	// lastSample is when the newest sample arrived, for scroll and staleness.
@@ -254,8 +258,14 @@ type Model struct {
 	over  overlayState
 	iface ifaceState
 
-	downHist       *history.Ring
-	upHist         *history.Ring
+	downHist *history.Ring
+	upHist   *history.Ring
+	// Slow rings hold one sample per second (cap slowHistCap ≈ 25h) so the
+	// 24h window shows a full day at coarse resolution. The fine rings above
+	// cover windows up to 1h at full refresh resolution.
+	downHistSlow   *history.Ring
+	upHistSlow     *history.Ring
+	lastSlowPush   time.Time
 	tracker        *history.Tracker
 	procs          []processes.Info
 	portsCollector ports.Collector
@@ -295,6 +305,11 @@ type Model struct {
 	nowOverride time.Time
 }
 
+// slowHistCap is the slow rings' capacity in 1s samples: 90000s ≈ 25h, so
+// the 24h window is always fully backed while memory stays bounded
+// (~1.4 MB for both rings).
+const slowHistCap = 90000
+
 func New(
 	cfg config.Config,
 	smp *sampler.Sampler,
@@ -307,8 +322,10 @@ func New(
 	if histCap < 60 {
 		histCap = 60
 	}
-	// Ensure the ring can hold the longest practical window at 100ms refresh
-	// (1h = 36000 samples = ~576 KB for two rings). 24h windows show available data.
+	// The fine ring holds the longest full-resolution window (1h = 36000
+	// samples at 100ms refresh, ~576 KB for two rings). Windows beyond 1h
+	// are served by the 1s-cadence slow rings (see slowHistCap), so the 24h
+	// option always has a full day of data behind it.
 	if histCap < 36000 {
 		histCap = 36000
 	}
@@ -348,6 +365,8 @@ func New(
 		iface:           newIfaceState(ifaces, initialIface),
 		downHist:        history.New(histCap),
 		upHist:          history.New(histCap),
+		downHistSlow:    history.New(slowHistCap),
+		upHistSlow:      history.New(slowHistCap),
 		tracker:         loadTracker(cfg.HistoryEnabled()),
 		portsCollector:  ports.NewSystemCollector(),
 		unitMode:        unitMode,
@@ -432,8 +451,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rates.samplePulse = math.Max(0, m.rates.samplePulse-0.15)
 		m.rates.downPulse = math.Max(0, m.rates.downPulse-0.1)
 		m.rates.upPulse = math.Max(0, m.rates.upPulse-0.1)
-		m.rates.animDown = animate.Spring(m.rates.animDown, m.rates.dispDown, &m.rates.velDown, 0.13)
-		m.rates.animUp = animate.Spring(m.rates.animUp, m.rates.dispUp, &m.rates.velUp, 0.13)
+		m.rates.animDown = snapIfClose(animate.Spring(m.rates.animDown, m.rates.dispDown, &m.rates.velDown, 0.13), m.rates.dispDown, &m.rates.velDown)
+		m.rates.animUp = snapIfClose(animate.Spring(m.rates.animUp, m.rates.dispUp, &m.rates.velUp, 0.13), m.rates.dispUp, &m.rates.velUp)
 		if m.resetConfirm && time.Since(m.resetConfirmAt) > resetConfirmTimeout {
 			m.resetConfirm = false
 		}
@@ -547,7 +566,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// first sample is a genuine new peak and must register as one.
 		newDownPeak := msg.DownBps > m.tracker.PeakDown
 		newUpPeak := msg.UpBps > m.tracker.PeakUp
-		m.tracker.RecordBytes(msg.DownBps, msg.UpBps, downBytes, upBytes)
+		m.tracker.RecordBytesFor(msg.Interface, msg.DownBps, msg.UpBps, downBytes, upBytes)
 
 		if !m.paused {
 			m.rates.samplePulse = 1.0
@@ -576,7 +595,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.rates.dispUp = msg.UpBps
 			m.downHist.Push(msg.DownBps)
 			m.upHist.Push(msg.UpBps)
+			if m.downHistSlow != nil && (m.lastSlowPush.IsZero() || msg.At.Sub(m.lastSlowPush) >= time.Second) {
+				m.downHistSlow.Push(msg.DownBps)
+				m.upHistSlow.Push(msg.UpBps)
+				m.lastSlowPush = msg.At
+			}
 			m.updateRollingMax(msg.DownBps, msg.UpBps)
+			m.rates.ceilDown = stabilizeCeiling(m.rates.ceilDown, graphScale(m.windowedHist(true), msg.DownBps))
+			m.rates.ceilUp = stabilizeCeiling(m.rates.ceilUp, graphScale(m.windowedHist(false), msg.UpBps))
 			m.iface.setCurrent(msg.Interface)
 		}
 		return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
@@ -853,12 +879,19 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.tracker.ResetPeaks()
 			m.tracker.TodayDown = 0
 			m.tracker.TodayUp = 0
+			m.tracker.ByInterface = map[string]history.InterfaceTotals{}
 			m.rates.rollingMaxDown = 0
 			m.rates.rollingMaxUp = 0
+			m.rates.ceilDown = 0
+			m.rates.ceilUp = 0
 			m.rates.dispDown = 0
 			m.rates.dispUp = 0
 			m.downHist.Reset()
 			m.upHist.Reset()
+			if m.downHistSlow != nil {
+				m.downHistSlow.Reset()
+				m.upHistSlow.Reset()
+			}
 			m.rates.downPulse = 0
 			m.rates.upPulse = 0
 			m.resetConfirm = false
@@ -891,8 +924,13 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.rates.dispUp = 0
 		m.rates.rollingMaxDown = 0
 		m.rates.rollingMaxUp = 0
+		m.rates.ceilDown = 0
+		m.rates.ceilUp = 0
 		m.downHist = history.New(m.downHist.Cap())
 		m.upHist = history.New(m.upHist.Cap())
+		m.downHistSlow = history.New(slowHistCap)
+		m.upHistSlow = history.New(slowHistCap)
+		m.lastSlowPush = time.Time{}
 		m.restartSampler(newIface)
 		return m, refreshInterfaces()
 
@@ -905,6 +943,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Window):
 		m.windowIdx = (m.windowIdx + 1) % len(timeWindows)
 		m.windowSecs = timeWindows[m.windowIdx]
+		m.rates.ceilDown = 0
+		m.rates.ceilUp = 0
 
 	case key.Matches(msg, m.keys.Snapshot):
 		if path, err := m.exportSnapshot(); err == nil {
@@ -1212,6 +1252,21 @@ func waitForSample(ch <-chan sampler.Sample, done <-chan struct{}, gen uint64) t
 	}
 }
 
+// snapIfClose settles a spring that has effectively arrived: within half a
+// percent of the target (or 1 B/s absolute) it snaps exactly and zeroes the
+// velocity, so steady rates stop crawling through the last few display
+// digits instead of settling.
+func snapIfClose(anim, target float64, vel *float64) float64 {
+	tol := math.Max(1, 0.005*math.Abs(target))
+	if math.Abs(anim-target) <= tol {
+		if vel != nil {
+			*vel = 0
+		}
+		return target
+	}
+	return anim
+}
+
 func tick() tea.Cmd {
 	return tea.Tick(130*time.Millisecond, func(time.Time) tea.Msg {
 		return tickMsg{}
@@ -1259,6 +1314,30 @@ func (m Model) windowedSamples(r *history.Ring) []float64 {
 		s = s[len(s)-want:]
 	}
 	return s
+}
+
+// windowedHist picks the ring backing the current window: full-resolution
+// fine rings up to 1h, the 1s-cadence slow rings beyond that, so the 24h
+// window always has a full day of samples behind it.
+func (m Model) windowedHist(down bool) []float64 {
+	if m.windowSecs > 3600 {
+		r := m.upHistSlow
+		if down {
+			r = m.downHistSlow
+		}
+		if r == nil {
+			return nil
+		}
+		s := r.Slice()
+		if len(s) > m.windowSecs {
+			s = s[len(s)-m.windowSecs:]
+		}
+		return s
+	}
+	if down {
+		return m.windowedSamples(m.downHist)
+	}
+	return m.windowedSamples(m.upHist)
 }
 
 // WithWindow sets the initial graph time window from a CLI string like "5m".

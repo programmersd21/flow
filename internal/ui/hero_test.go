@@ -120,6 +120,88 @@ func TestWindowedSamples(t *testing.T) {
 	}
 }
 
+// Windows over 1h read the 1s-cadence slow rings, whose capacity covers a
+// full day: the 24h option must never silently show only the fine ring's
+// last hour.
+func TestWindowedHistUsesSlowRingBeyond1h(t *testing.T) {
+	if slowHistCap < 86400 {
+		t.Fatalf("slowHistCap = %d, want >= 86400 (24h at 1s cadence)", slowHistCap)
+	}
+	m := baseModel(t, 80, 24)
+	slow := history.New(slowHistCap)
+	for i := 0; i < 90000; i++ {
+		slow.Push(float64(i))
+	}
+	m.downHistSlow = slow
+	m.upHistSlow = history.New(slowHistCap)
+	m.windowSecs = 86400
+	got := m.windowedHist(true)
+	if len(got) != 86400 {
+		t.Fatalf("24h window from slow ring = %d samples, want 86400", len(got))
+	}
+	if got[0] != 3600 || got[len(got)-1] != 89999 {
+		t.Errorf("24h window coverage = [%v..%v], want [3600..89999] (last 24h)", got[0], got[len(got)-1])
+	}
+	// At or under 1h the fine ring still backs the graph.
+	m.windowSecs = 3600
+	m.downHist = history.New(400000)
+	for i := 0; i < 400000; i++ {
+		m.downHist.Push(7)
+	}
+	if got := m.windowedHist(true); len(got) == 0 {
+		t.Error("1h window returned no samples from the fine ring")
+	}
+}
+
+// The displayed ceiling must rise instantly for genuine spikes but fall
+// slowly, so sliding the window does not rescale history every frame.
+func TestStabilizeCeiling(t *testing.T) {
+	// First value and rises: immediate.
+	if got := stabilizeCeiling(0, 500); got != 500 {
+		t.Errorf("first ceiling = %v, want 500", got)
+	}
+	if got := stabilizeCeiling(500, 900); got != 900 {
+		t.Errorf("rising ceiling = %v, want 900 (immediate)", got)
+	}
+	// Falls: strictly decreasing, never below target, and slow (one step
+	// closes only 1% of the gap).
+	prev := 1000.0
+	step := stabilizeCeiling(prev, 100)
+	if step >= prev || step < 100 {
+		t.Fatalf("falling step = %v, want between 100 and 1000", step)
+	}
+	if closed := prev - step; closed <= 0 || closed >= 100 {
+		t.Errorf("one falling step closed %v of a 900 gap, want between 0 and 100 (slow)", closed)
+	}
+	cur := step
+	for i := 0; i < 2000 && cur > 100; i++ {
+		next := stabilizeCeiling(cur, 100)
+		if next >= cur || next < 100 {
+			t.Fatalf("step %d: %v -> %v, want decreasing toward 100", i, cur, next)
+		}
+		cur = next
+	}
+	if cur > 101 {
+		t.Errorf("ceiling after settling = %v, want ~100", cur)
+	}
+}
+
+// Near the target the spring settles exactly instead of crawling.
+func TestSnapIfClose(t *testing.T) {
+	vel := 3.0
+	if got := snapIfClose(10004, 10000, &vel); got != 10000 || vel != 0 {
+		t.Errorf("snap within tolerance: got %v vel %v, want 10000/0", got, vel)
+	}
+	vel = 3.0
+	if got := snapIfClose(11000, 10000, &vel); got != 11000 || vel != 3.0 {
+		t.Errorf("no snap outside tolerance: got %v vel %v, want unchanged", got, vel)
+	}
+	vel = 1.0
+	if got := snapIfClose(0.5, 0, &vel); got != 0 {
+		t.Errorf("zero target snap: got %v, want 0", got)
+	}
+}
+
 func TestScaleCycling(t *testing.T) {
 	m := baseModel(t, 80, 24)
 	if scaleModeName(m.scaleMode) != "auto" {

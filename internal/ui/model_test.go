@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/programmersd21/flow/internal/collector"
 	"github.com/programmersd21/flow/internal/config"
 	"github.com/programmersd21/flow/internal/processes"
@@ -619,6 +620,36 @@ func TestSamplerRestartRearmsWait(t *testing.T) {
 		t.Fatal("refresh change must not start a second concurrent sample wait")
 	}
 	_ = next
+}
+
+// Toggling a setting changes only its on/off text. The modal must not
+// change width (and jump sideways) when that happens, nor when a long
+// toast appears in the footer.
+func TestSettingsModalWidthStableAcrossToggles(t *testing.T) {
+	m := newTestModel(t, 100, 30)
+	m.over.settings = true
+	m.over.settingsIdx = 0
+
+	maxW := func(view string) int {
+		w := 0
+		for _, line := range strings.Split(view, "\n") {
+			if lw := lipgloss.Width(line); lw > w {
+				w = lw
+			}
+		}
+		return w
+	}
+	before := maxW(m.View().Content)
+	m.toggleSetting(0)
+	after := maxW(m.View().Content)
+	if before != after {
+		t.Errorf("modal width changed on toggle: %d -> %d", before, after)
+	}
+	// A long toast must not widen the modal either.
+	m.over.toast = strings.Repeat("very long save error message ", 4)
+	if got := maxW(m.View().Content); got != before {
+		t.Errorf("modal width changed with toast: %d -> %d", before, got)
+	}
 }
 
 func TestSettingsMenuTogglesAndPersists(t *testing.T) {

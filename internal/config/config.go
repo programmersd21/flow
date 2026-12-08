@@ -304,6 +304,15 @@ func (c *Config) validate() error {
 		warn("storage.retention_days %d invalid; using 90", c.Storage.RetentionDays)
 		c.Storage.RetentionDays = 90
 	}
+	// Reserved sections kept for compatibility: flow has no GeoIP lookup and
+	// never resolves process names via DNS. Warn (without clearing the
+	// values) so nobody mistakes them for working settings.
+	if c.GeoIP.DBPath != "" {
+		warn("geoip.db_path is reserved and not used by flow; the value is kept but has no effect")
+	}
+	if c.Processes.ResolveDNS {
+		warn("processes.resolve_dns is reserved and not used by flow; the value is kept but has no effect")
+	}
 	if _, ok := parseWindowSeconds(c.Graph.Window); !ok {
 		warn("graph.window %q unrecognized; using 60s", c.Graph.Window)
 		c.Graph.Window = "60s"

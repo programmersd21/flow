@@ -1,3 +1,43 @@
+## [1.1.0] - 2026-12-08
+
+accuracy release. prompted by a detailed external review of v1.0.0, every
+claim in it was re-checked against the code; the fixes below are the ones
+that held up. no breaking changes: configs, stats files, keys, and the JSON
+schema all stay compatible.
+
+### changed
+- the processes view is now honestly labeled "processes by open connections"
+  and counts only peer-connected TCP sockets. listening sockets no longer
+  inflate the ranking (they belong to the ports view), and the UI and docs
+  say plainly that these are connection counts, not bandwidth: flow cannot
+  attribute bytes per process on its platforms.
+- daily totals are now accounted per interface (and persisted that way),
+  with the display showing the sum across interfaces flow monitored today.
+  only traffic observed while flow runs is counted; downtime traffic is not
+  reconstructed from OS counters, whose identities are not stable across
+  reboots. v1.0.0 stats files migrate losslessly into a legacy bucket.
+- `--json` and `--json-stream` gained `download_bytes_per_second` and
+  `upload_bytes_per_second`. the v1.0.0 `download_bps`/`upload_bps` fields
+  (which always carried bytes/sec) remain with identical values as
+  documented deprecated aliases; their meanings did not change.
+- configuring the reserved `[geoip]` or `processes.resolve_dns` options now
+  warns at startup that they are kept for compatibility but not used,
+  instead of implying working features. values are preserved, never cleared.
+
+### fixed
+- the 24h graph window now has a full day behind it: windows beyond 1h read
+  a dedicated 1-second-cadence history ring (25h capacity) instead of
+  silently showing the fine ring's last hour.
+- graph ceilings stabilize: they rise instantly for genuine spikes but fall
+  slowly, so the visible history no longer rescales every frame as the
+  window slides. the displayed-rate spring also settles exactly instead of
+  crawling through the last digits on steady traffic.
+- the settings modal no longer jumps sideways when toggling an item: the
+  on/off field is fixed-width and save-error toasts are bounded to the
+  modal's width.
+- `r` twice (reset peaks and totals) now also clears the per-interface
+  totals instead of leaving them to resurrect on the next save.
+
 ## [1.0.0] - 2026-12-08
 
 first stable release. dependency upgrades, correctness fixes for traffic

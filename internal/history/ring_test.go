@@ -138,3 +138,20 @@ func TestTrackerRecordBytesRollsOverAtMidnight(t *testing.T) {
 		t.Fatalf("peaks should survive midnight: %v/%v", tracker.PeakDown, tracker.PeakUp)
 	}
 }
+
+// Bytes are attributed per interface; the aggregate is their sum.
+func TestRecordBytesForSeparatesInterfaces(t *testing.T) {
+	tr := NewTracker()
+	tr.RecordBytesFor("wlan0", 0, 0, 100, 10)
+	tr.RecordBytesFor("eth0", 0, 0, 50, 5)
+	tr.RecordBytesFor("wlan0", 0, 0, 25, 2)
+	if tr.TodayDown != 175 || tr.TodayUp != 17 {
+		t.Errorf("aggregate = %v/%v, want 175/17", tr.TodayDown, tr.TodayUp)
+	}
+	if d, u := tr.InterfaceToday("wlan0"); d != 125 || u != 12 {
+		t.Errorf("wlan0 = %v/%v, want 125/12", d, u)
+	}
+	if d, u := tr.InterfaceToday("eth0"); d != 50 || u != 5 {
+		t.Errorf("eth0 = %v/%v, want 50/5", d, u)
+	}
+}

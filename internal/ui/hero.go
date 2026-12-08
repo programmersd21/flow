@@ -233,6 +233,30 @@ func graphScale(samples []float64, live float64) float64 {
 	return ymax
 }
 
+// stabilizeCeiling moves the displayed ceiling toward graphScale's target:
+// up immediately (a genuine spike must never clip), down by 1% of the gap
+// per sample so historical samples do not visibly rescale every frame as
+// the window slides. Deterministic given the same sample sequence.
+func stabilizeCeiling(prev, target float64) float64 {
+	if prev <= 0 || target >= prev {
+		return target
+	}
+	return prev + (target-prev)*0.01
+}
+
+// graphCeiling returns the stabilized ceiling for one direction, falling
+// back to a fresh graphScale before the first sample update.
+func (m Model) graphCeiling(down bool, samples []float64, live float64) float64 {
+	c := m.rates.ceilUp
+	if down {
+		c = m.rates.ceilDown
+	}
+	if c > 0 {
+		return c
+	}
+	return graphScale(samples, live)
+}
+
 // normVal maps one bps value into [0,1] with the ceiling and compression.
 func normVal(v, ceil, exponent float64) float64 {
 	if ceil <= 0 {
@@ -817,10 +841,10 @@ func miniContentLines(m Model, contentW, termH int) []string {
 	lines = append(lines, numLine)
 	lines = append(lines, GapRow)
 
-	downSamples := render.Smooth(m.windowedSamples(m.downHist), m.cfg.Graph.Smoothing)
-	upSamples := render.Smooth(m.windowedSamples(m.upHist), m.cfg.Graph.Smoothing)
-	downCeil := graphScale(downSamples, m.rates.animDown)
-	upCeil := graphScale(upSamples, m.rates.animUp)
+	downSamples := render.Smooth(m.windowedHist(true), m.cfg.Graph.Smoothing)
+	upSamples := render.Smooth(m.windowedHist(false), m.cfg.Graph.Smoothing)
+	downCeil := m.graphCeiling(true, downSamples, m.rates.animDown)
+	upCeil := m.graphCeiling(false, upSamples, m.rates.animUp)
 	expo := scaleExponent(m.scaleMode)
 	now := time.Now()
 	if !m.nowOverride.IsZero() {
@@ -908,13 +932,13 @@ func heroContentLines(m Model, contentW, termH int) []string {
 	}
 	lines = append(lines, GapRow)
 
-	downSamples := m.windowedSamples(m.downHist)
-	upSamples := m.windowedSamples(m.upHist)
+	downSamples := m.windowedHist(true)
+	upSamples := m.windowedHist(false)
 	// Display-side EMA smoothing (raw samples stay raw for peaks/JSON/totals).
 	downSamples = render.Smooth(downSamples, m.cfg.Graph.Smoothing)
 	upSamples = render.Smooth(upSamples, m.cfg.Graph.Smoothing)
-	downCeil := graphScale(downSamples, m.rates.animDown)
-	upCeil := graphScale(upSamples, m.rates.animUp)
+	downCeil := m.graphCeiling(true, downSamples, m.rates.animDown)
+	upCeil := m.graphCeiling(false, upSamples, m.rates.animUp)
 	expo := scaleExponent(m.scaleMode)
 	if launchT < 1.0 {
 		downSamples = scaleSamples(downSamples, launchT)

@@ -299,8 +299,8 @@ func runOnce(smp *sampler.Sampler, asJSON bool, bits bool) {
 
 	// Peaks are tracked over the samples this process actually observed.
 	tr := history.NewTracker()
-	tr.RecordBytes(s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
-	tr.RecordBytes(s.DownBps, s.UpBps,
+	tr.RecordBytesFor(s1.Interface, s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
+	tr.RecordBytesFor(s.Interface, s.DownBps, s.UpBps,
 		cumulativeDelta(s.DownTotal, s1.DownTotal),
 		cumulativeDelta(s.UpTotal, s1.UpTotal))
 
@@ -308,16 +308,21 @@ func runOnce(smp *sampler.Sampler, asJSON bool, bits bool) {
 		down := ui.FormatBpsExt(s.DownBps, ui.UnitAuto, bits)
 		up := ui.FormatBpsExt(s.UpBps, ui.UnitAuto, bits)
 		out := map[string]interface{}{
-			"status":         "ok",
-			"timestamp":      s.At.UTC().Format(time.RFC3339Nano),
-			"interface":      s.Interface,
-			"download_bps":   s.DownBps,
-			"upload_bps":     s.UpBps,
-			"download_human": down,
-			"upload_human":   up,
-			"peak_down_bps":  tr.PeakDown,
-			"peak_up_bps":    tr.PeakUp,
-			"unit_display":   autoUnitExt(s.DownBps, bits),
+			"status":    "ok",
+			"timestamp": s.At.UTC().Format(time.RFC3339Nano),
+			"interface": s.Interface,
+			// download_bps/upload_bps are byte rates kept for v1.0.0
+			// compatibility; the *_bytes_per_second fields state the unit
+			// plainly. Both carry identical values.
+			"download_bps":              s.DownBps,
+			"upload_bps":                s.UpBps,
+			"download_bytes_per_second": s.DownBps,
+			"upload_bytes_per_second":   s.UpBps,
+			"download_human":            down,
+			"upload_human":              up,
+			"peak_down_bps":             tr.PeakDown,
+			"peak_up_bps":               tr.PeakUp,
+			"unit_display":              autoUnitExt(s.DownBps, bits),
 		}
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -346,28 +351,30 @@ func runJSONStream(smp *sampler.Sampler, bits bool) {
 	}
 	// Peaks are the highest rates observed since the stream started.
 	tr := history.NewTracker()
-	tr.RecordBytes(s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
+	tr.RecordBytesFor(s1.Interface, s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
 	prevDown, prevUp := s1.DownTotal, s1.UpTotal
 	for s := range smp.Out {
 		if s.Err != nil {
 			fmt.Fprintf(os.Stderr, "flow: transient read error: %v\n", s.Err)
 			continue
 		}
-		tr.RecordBytes(s.DownBps, s.UpBps,
+		tr.RecordBytesFor(s.Interface, s.DownBps, s.UpBps,
 			cumulativeDelta(s.DownTotal, prevDown),
 			cumulativeDelta(s.UpTotal, prevUp))
 		prevDown, prevUp = s.DownTotal, s.UpTotal
 		if err := enc.Encode(map[string]interface{}{
-			"status":         "ok",
-			"timestamp":      s.At.UTC().Format(time.RFC3339Nano),
-			"interface":      s.Interface,
-			"download_bps":   s.DownBps,
-			"upload_bps":     s.UpBps,
-			"download_human": ui.FormatBpsExt(s.DownBps, ui.UnitAuto, bits),
-			"upload_human":   ui.FormatBpsExt(s.UpBps, ui.UnitAuto, bits),
-			"peak_down_bps":  tr.PeakDown,
-			"peak_up_bps":    tr.PeakUp,
-			"unit_display":   autoUnitExt(s.DownBps, bits),
+			"status":                    "ok",
+			"timestamp":                 s.At.UTC().Format(time.RFC3339Nano),
+			"interface":                 s.Interface,
+			"download_bps":              s.DownBps,
+			"upload_bps":                s.UpBps,
+			"download_bytes_per_second": s.DownBps,
+			"upload_bytes_per_second":   s.UpBps,
+			"download_human":            ui.FormatBpsExt(s.DownBps, ui.UnitAuto, bits),
+			"upload_human":              ui.FormatBpsExt(s.UpBps, ui.UnitAuto, bits),
+			"peak_down_bps":             tr.PeakDown,
+			"peak_up_bps":               tr.PeakUp,
+			"unit_display":              autoUnitExt(s.DownBps, bits),
 		}); err != nil {
 			fmt.Fprintf(os.Stderr, "flow: stopping JSON stream: %v\n", err)
 			return
@@ -475,7 +482,7 @@ func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, bit
 		fatalSample(err)
 	}
 	tr := history.NewTracker()
-	tr.RecordBytes(s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
+	tr.RecordBytesFor(s1.Interface, s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
 	prevDown, prevUp := s1.DownTotal, s1.UpTotal
 
 	// Today totals are read once: they only change when this process writes
@@ -491,7 +498,7 @@ func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, bit
 			fmt.Fprintf(os.Stderr, "flow: transient read error: %v\n", s.Err)
 			continue
 		}
-		tr.RecordBytes(s.DownBps, s.UpBps,
+		tr.RecordBytesFor(s.Interface, s.DownBps, s.UpBps,
 			cumulativeDelta(s.DownTotal, prevDown),
 			cumulativeDelta(s.UpTotal, prevUp))
 		prevDown, prevUp = s.DownTotal, s.UpTotal
