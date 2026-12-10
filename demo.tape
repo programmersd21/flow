@@ -10,11 +10,17 @@ Set Shell "bash"
 # FontFamily must name a family actually installed on the recording machine:
 # an unmatched name silently falls back to a proportional font and garbles
 # the whole layout with wide letter-spacing.
-Set FontFamily "MesloLGLDZ Nerd Font Mono"
+Set FontFamily "JetBrainsMono Nerd Font Mono"
 Set FontSize 14
 Set Width 1240
 Set Height 780
+Set Framerate 24
 Set Padding 24
+Set BorderRadius 12
+Set WindowBar Colorful
+Set WindowBarSize 36
+Set CursorBlink false
+Set TypingSpeed 40ms
 Set Theme "OneHalfDark"
 
 Hide

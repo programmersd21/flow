@@ -1,18 +1,19 @@
 # themes
 
-`flow` ships with 18 built-in themes and loads custom TOML palettes from
+`flow` ships with 21 built-in picker themes (plus `ansi` as a CLI/env fallback) and loads custom TOML palettes from
 your config directory. Press `t` in the TUI to preview every theme live:
 moving recolors the whole UI, `enter` applies and saves the choice, `esc`
 reverts to what you had before opening the picker.
 
 ## built-in themes
 
-The picker groups themes as Flow, Cool, Earth, Classic, and Custom:
+The picker groups themes as Flow, Cool, Earth, Warm, Classic, and Custom:
 
 - **Flow:** `atelier` (the default), `linear`
-- **Cool:** `nord`, `dracula`, `catppuccin`, `tokyo-night`, `rose-pine`, `one-dark`
+- **Cool:** `nord`, `dracula`, `catppuccin`, `tokyo-night`, `rose-pine`, `one-dark`, `vesper`, `oxocarbon`, `rose-pine-moon`
 - **Earth:** `gruvbox`, `forest`, `kanagawa`, `everforest`
-- **Classic:** `monochrome`, `ansi`, `solarized`, `monokai`, `ayu`, `github`
+- **Warm:** `flexoki`
+- **Classic:** `monochrome`, `solarized`, `monokai`, `ayu`, `github`
 
 `atelier` is the default flow palette: sea-glass greens for download and
 vivid cyan for upload, with brighter supporting text and a shaded five-stop
@@ -77,8 +78,10 @@ macOS    ~/Library/Application Support/flow/themes/
 Windows  %APPDATA%\flow\themes\
 ```
 
-Custom themes load at startup, so restart flow after adding or editing a
-file; they then appear in the picker under the Custom group. Each file
+Custom themes are re-read every time the picker opens, so a file added or
+edited while flow runs appears in the picker (Custom group) without a
+restart. A file is skipped when its `name` is missing/invalid, any text
+color or gradient stop is not `#rrggbb`, or its name shadows a built-in. Each file
 defines the text tiers plus two 5-stop gradients (axis first, crest last):
 
 ```toml
@@ -93,8 +96,9 @@ text_pure    = "#ffffff"
 border       = "#232a3d"
 accent       = "#ffcc66"
 
-# 5 gradient stops each, axis first, crest last. Fewer than 5 is fine;
-# missing stops stay black, so provide at least 2-3.
+# 5 gradient stops each, axis first, crest last. Fewer stops are fine:
+# remaining stops repeat the last one given. No stops at all inherits the
+# default theme's gradient for that direction.
 download = ["#1e3a8a", "#1d4ed8", "#2b6fd6", "#4aa8f0", "#7fd4ff"]
 upload   = ["#7c2d12", "#b45309", "#d6892b", "#f0b45a", "#ffd98a"]
 ```

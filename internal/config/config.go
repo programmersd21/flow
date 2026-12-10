@@ -1,9 +1,3 @@
-// TOML config loader with XDG/FLOW_CONFIG support.
-//
-// Existing flat keys (refresh, theme, unit, ...) keep working unchanged; the
-// [ui], [graph], [latency], [storage], [processes], [geoip] and [export]
-// sections are additive.
-
 package config
 
 import (
@@ -53,12 +47,6 @@ type LatencyConfig struct {
 	Method  string   `toml:"method"`
 }
 
-// StorageConfig holds persistent-history settings.
-//
-// It is exposed as the [storage] TOML section rather than [history] because
-// the flat key `history = <int>` already exists and sets how many samples per
-// ring the UI keeps. A table and a scalar cannot share the name in TOML, and
-// regressing the existing key is not an option.
 type StorageConfig struct {
 	Enabled       *bool `toml:"enabled"`
 	RetentionDays int   `toml:"retention_days"`
@@ -77,7 +65,6 @@ type ExportConfig struct {
 }
 
 type Config struct {
-	// Flat, long-standing keys.
 	Refresh    duration `toml:"refresh"`
 	History    int      `toml:"history"`
 	Theme      string   `toml:"theme"`
@@ -98,19 +85,17 @@ type Config struct {
 	GeoIP     GeoIPConfig     `toml:"geoip"`
 	Export    ExportConfig    `toml:"export"`
 
-	// path is where this config was loaded from ("" if defaults were used).
 	path string
-	// warnings collected during load (unknown keys, invalid values).
+
 	warnings []string
-	// valid is false when the file on disk failed to parse. Save refuses to
-	// overwrite such a file: continuing with partially decoded defaults and
-	// then saving would silently destroy every valid setting in it.
+
 	valid bool
 }
 
 func Defaults() Config {
-	yes := true
-	no := false
+
+	yes := func() *bool { v := true; return &v }
+	no := func() *bool { v := false; return &v }
 	return Config{
 		Refresh:   duration{100 * time.Millisecond},
 		History:   60,
@@ -120,38 +105,35 @@ func Defaults() Config {
 		UI: UIConfig{
 			View:         "hero",
 			FPS:          60,
-			Animations:   &yes,
-			LaunchAnim:   &yes,
+			Animations:   yes(),
+			LaunchAnim:   yes(),
 			Glyphs:       "auto",
-			Gradient:     &yes,
-			Glow:         &yes,
-			Ripple:       &yes,
-			DigitShading: &no,
-			Mirrored:     &yes,
+			Gradient:     yes(),
+			Glow:         yes(),
+			Ripple:       yes(),
+			DigitShading: no(),
+			Mirrored:     yes(),
 			MaxWidth:     100,
 		},
 		Graph: GraphConfig{
 			Window:   "60s",
 			Scale:    "auto",
 			FixedMax: "100MB/s",
-			// A faint midpoint rule, visible only where the waveform has no
-			// fill. This matches the reference demo.png look.
-			Gridlines: &yes,
+
+			Gridlines: yes(),
 			Smoothing: 0.35,
-			PeakHold:  &yes,
+			PeakHold:  yes(),
 			Floor:     "10KB/s",
 		},
 		Latency: LatencyConfig{
 			Method: "auto",
 		},
-		Storage:   StorageConfig{Enabled: &yes, RetentionDays: 90},
+		Storage:   StorageConfig{Enabled: yes(), RetentionDays: 90},
 		Processes: ProcessesConfig{},
 		valid:     true,
 	}
 }
 
-// Load reads the config file, creating it with defaults if missing.
-// CLI-flag overrides are applied by the caller after this returns.
 func Load() (Config, error) {
 	cfg := Defaults()
 
@@ -163,7 +145,7 @@ func Load() (Config, error) {
 
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		if err2 := writeFile(path, cfg); err2 != nil {
-			// Non-fatal: just return defaults if we can't write.
+
 			fmt.Fprintf(os.Stderr, "flow: could not create config file: %v\n", err2)
 		}
 		return cfg, nil
@@ -171,20 +153,15 @@ func Load() (Config, error) {
 
 	md, err := toml.DecodeFile(path, &cfg)
 	if err != nil {
-		// Keep the error visible, but mark the config unusable for saving so
-		// a later settings/theme save cannot replace the user's file with
-		// defaults plus one change.
+
 		cfg.valid = false
 		return cfg, fmt.Errorf("config: parse %s: %w", path, err)
 	}
 
-	// Unknown keys are a warning, never a crash.
 	for _, k := range md.Undecoded() {
 		cfg.warnings = append(cfg.warnings, "unknown config key "+k.String())
 	}
-	// Keep the flat keys and the section keys in sync before validating, so a
-	// flat key (view, window_secs) is checked with the same clamps as its
-	// section form.
+
 	cfg.syncLegacy()
 	if err := cfg.validate(); err != nil {
 		cfg.warnings = append(cfg.warnings, err.Error())
@@ -192,14 +169,10 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
-// Warnings returns load-time warnings (unknown keys, invalid values).
 func (c Config) Warnings() []string { return c.warnings }
 
-// Path returns the config file path in use.
 func (c Config) Path() string { return c.path }
 
-// syncLegacy reconciles the flat legacy keys with the newer sections so a
-// value set either way ends up in the same place.
 func (c *Config) syncLegacy() {
 	if c.View != "" {
 		c.UI.View = c.View
@@ -219,19 +192,10 @@ var validViews = map[string]bool{"hero": true, "compact": true, "mini": true, "t
 var validUnits = map[string]bool{"auto": true, "kb": true, "mb": true, "gb": true}
 var validGlyphs = map[string]bool{"auto": true, "braille": true, "blocks": true, "ascii": true}
 
-// The runtime graph cycles auto, linear and sqrt. Config accepts the same
-// three values; log and fixed were advertised but never implemented and are
-// rejected with a warning rather than silently ignored.
 var validScales = map[string]bool{"auto": true, "linear": true, "sqrt": true}
 
-// validMethods lists accepted [latency].method values. ICMP is accepted for
-// compatibility but measured over TCP; validate warns about that.
 var validMethods = map[string]bool{"auto": true, "icmp": true, "tcp": true}
 
-// validate clamps every invalid value back to its default and reports all
-// problems as a single comma-separated warning. Every value is checked, so one
-// bad key never leaves the rest of the file unclamped. Warnings name the
-// offending value, not the replacement, so they are actionable.
 func (c *Config) validate() error {
 	var problems []string
 	warn := func(format string, args ...any) {
@@ -249,7 +213,9 @@ func (c *Config) validate() error {
 		warn("refresh %s too large; using 1m", c.Refresh.Duration)
 		c.Refresh = duration{time.Minute}
 	}
-	if !validUnits[strings.ToLower(c.Unit)] {
+
+	c.Unit = strings.ToLower(strings.TrimSpace(c.Unit))
+	if !validUnits[c.Unit] {
 		warn("unit %q invalid; using auto", c.Unit)
 		c.Unit = "auto"
 	}
@@ -257,25 +223,28 @@ func (c *Config) validate() error {
 		warn("theme %q unknown; using atelier", c.Theme)
 		c.Theme = "atelier"
 	}
-	if !validViews[strings.ToLower(c.UI.View)] {
+	c.UI.View = strings.ToLower(strings.TrimSpace(c.UI.View))
+	if !validViews[c.UI.View] {
 		warn("ui.view %q invalid; using hero", c.UI.View)
 		c.UI.View = "hero"
 	}
-	if !validGlyphs[strings.ToLower(c.UI.Glyphs)] {
+	c.UI.Glyphs = strings.ToLower(strings.TrimSpace(c.UI.Glyphs))
+	if !validGlyphs[c.UI.Glyphs] {
 		warn("ui.glyphs %q invalid; using auto", c.UI.Glyphs)
 		c.UI.Glyphs = "auto"
 	}
-	if !validScales[strings.ToLower(c.Graph.Scale)] {
+	c.Graph.Scale = strings.ToLower(strings.TrimSpace(c.Graph.Scale))
+	if !validScales[c.Graph.Scale] {
 		warn("graph.scale %q invalid; using auto", c.Graph.Scale)
 		c.Graph.Scale = "auto"
 	}
-	if !validMethods[strings.ToLower(c.Latency.Method)] {
+	c.Latency.Method = strings.ToLower(strings.TrimSpace(c.Latency.Method))
+	if !validMethods[c.Latency.Method] {
 		warn("latency.method %q invalid; using auto", c.Latency.Method)
 		c.Latency.Method = "auto"
 	}
 	if strings.EqualFold(c.Latency.Method, "icmp") {
-		// The pinger only speaks TCP; pretending icmp works would be a silent
-		// lie about what the number on screen measures.
+
 		warn("latency.method \"icmp\" is not implemented; measuring over TCP :443")
 	}
 	if c.UI.FPS < 15 {
@@ -294,8 +263,7 @@ func (c *Config) validate() error {
 		warn("ui.max_width %d above 200; using 200", c.UI.MaxWidth)
 		c.UI.MaxWidth = 200
 	}
-	// NaN passes both comparisons; without the explicit check a smoothing=nan
-	// file made every sample NaN and rendered an empty graph.
+
 	if math.IsNaN(c.Graph.Smoothing) || c.Graph.Smoothing < 0 || c.Graph.Smoothing > 1 {
 		warn("graph.smoothing %v outside 0..1; using 0.35", c.Graph.Smoothing)
 		c.Graph.Smoothing = 0.35
@@ -304,15 +272,29 @@ func (c *Config) validate() error {
 		warn("storage.retention_days %d invalid; using 90", c.Storage.RetentionDays)
 		c.Storage.RetentionDays = 90
 	}
-	// Reserved sections kept for compatibility: flow has no GeoIP lookup and
-	// never resolves process names via DNS. Warn (without clearing the
-	// values) so nobody mistakes them for working settings.
+
+	switch {
+	case c.History < 1:
+		warn("history %d invalid; using 60", c.History)
+		c.History = 60
+	case c.History > 262144:
+		warn("history %d too large; using 262144", c.History)
+		c.History = 262144
+	}
+	if c.UI.Mirrored != nil && !*c.UI.Mirrored {
+		warn("ui.mirrored is reserved and not used by flow; the value is kept but has no effect")
+	}
+	if (c.UI.Glow != nil && !*c.UI.Glow) || (c.UI.Ripple != nil && !*c.UI.Ripple) {
+		warn("ui.glow and ui.ripple are reserved and not used by flow; the values are kept but have no effect")
+	}
+
 	if c.GeoIP.DBPath != "" {
 		warn("geoip.db_path is reserved and not used by flow; the value is kept but has no effect")
 	}
 	if c.Processes.ResolveDNS {
 		warn("processes.resolve_dns is reserved and not used by flow; the value is kept but has no effect")
 	}
+	c.Graph.Window = strings.ToLower(strings.TrimSpace(c.Graph.Window))
 	if _, ok := parseWindowSeconds(c.Graph.Window); !ok {
 		warn("graph.window %q unrecognized; using 60s", c.Graph.Window)
 		c.Graph.Window = "60s"
@@ -354,33 +336,8 @@ func (c Config) GradientEnabled() bool {
 	return c.UI.Gradient == nil || *c.UI.Gradient
 }
 
-func (c Config) GlowEnabled() bool {
-	return c.UI.Glow == nil || *c.UI.Glow
-}
-
-// RippleEnabled controls the traveling burst highlight. Reduced motion
-// disables it at the UI layer regardless of this value.
-func (c Config) RippleEnabled() bool {
-	return c.UI.Ripple == nil || *c.UI.Ripple
-}
-
-// DigitShadingEnabled is opt-in: big digits render as one clean color by
-// default, with the graded top-to-bottom treatment available for screenshots.
 func (c Config) DigitShadingEnabled() bool {
 	return c.UI.DigitShading != nil && *c.UI.DigitShading
-}
-
-func (c Config) MirroredEnabled() bool {
-	return c.UI.Mirrored == nil || *c.UI.Mirrored
-}
-
-// PeakHoldEnabled is retained for config compatibility. The full-width peak
-// line it controlled was removed: it drew a horizontal rule at the height of
-// the window's transient max, which mixed with the waveform and read as
-// broken glyphs. The peak value is already reported numerically in the hero
-// caption ("peak 4.5 MB/s").
-func (c Config) PeakHoldEnabled() bool {
-	return c.Graph.PeakHold == nil || *c.Graph.PeakHold
 }
 
 func (c Config) GridlinesEnabled() bool {
@@ -394,8 +351,6 @@ func (c Config) HistoryEnabled() bool {
 	return *c.Storage.Enabled
 }
 
-// ScaleMode maps the configured graph scale to the runtime presentation mode:
-// 0 auto, 1 linear, 2 sqrt. Validation has already rejected unknown values.
 func (c Config) ScaleMode() int {
 	switch strings.ToLower(strings.TrimSpace(c.Graph.Scale)) {
 	case "linear":
@@ -407,8 +362,6 @@ func (c Config) ScaleMode() int {
 	}
 }
 
-// WindowSeconds converts graph.window ("60s", "5m", "1h", "24h") to seconds.
-// Unrecognized values fall back to 60; validate warns about them at load.
 func (c Config) WindowSeconds() int {
 	if secs, ok := parseWindowSeconds(c.Graph.Window); ok {
 		return secs
@@ -416,9 +369,6 @@ func (c Config) WindowSeconds() int {
 	return 60
 }
 
-// parseWindowSeconds accepts the documented forms (1m, 5m, 15m, 1h, 24h) plus
-// any "<n>s", "<n>m", "<n>h". It reports failure so callers can warn instead
-// of silently substituting 60 seconds.
 func parseWindowSeconds(s string) (int, bool) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	switch s {
@@ -449,15 +399,13 @@ func parseWindowSeconds(s string) (int, bool) {
 	if err != nil || n <= 0 {
 		return 0, false
 	}
-	// Reject values that would overflow int when scaled (e.g. "999999999999999999h").
+
 	if n > (1<<31-1)/unit {
 		return 0, false
 	}
 	return n * unit, true
 }
 
-// LatencyTargets returns explicitly configured latency targets. An empty
-// result disables latency probes.
 func (c Config) LatencyTargets() []string {
 	if len(c.Latency.Targets) == 1 && c.Latency.Targets[0] == "1.1.1.1" && c.PingTarget != "" && c.PingTarget != "1.1.1.1" {
 		return []string{c.PingTarget}
@@ -480,10 +428,6 @@ func (c Config) LatencyTargets() []string {
 	return nil
 }
 
-// Paths and saving.
-
-// configPath resolves the config file location. FLOW_CONFIG overrides
-// everything, then XDG_CONFIG_HOME via os.UserConfigDir, then ~/.config.
 func configPath() (string, error) {
 	if p := os.Getenv("FLOW_CONFIG"); p != "" {
 		return p, nil
@@ -502,9 +446,6 @@ func configPath() (string, error) {
 	return filepath.Join(base, "flow", "config.toml"), nil
 }
 
-// Save writes the full config atomically (temp file + rename) so a crash or a
-// concurrent read never sees a half-written file. It refuses to overwrite a
-// file whose load failed to parse (see Load).
 func Save(cfg Config) error {
 	if !cfg.valid {
 		return fmt.Errorf("config: refusing to overwrite a config file that failed to parse; fix the file and restart")
@@ -521,8 +462,7 @@ func writeFile(path string, cfg Config) error {
 		return err
 	}
 	data := []byte(render(cfg))
-	// A unique temp file avoids collisions between simultaneous instances,
-	// which a shared "<path>.tmp" name cannot prevent.
+
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*.tmp")
 	if err != nil {
 		return err
@@ -544,7 +484,15 @@ func writeFile(path string, cfg Config) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(name, path)
+	if err := os.Rename(name, path); err != nil {
+		return err
+	}
+
+	if d, err := os.Open(filepath.Dir(path)); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+	return nil
 }
 
 func boolStr(b bool) string {
@@ -561,7 +509,6 @@ func boolPtrStr(p *bool, def bool) string {
 	return boolStr(*p)
 }
 
-// duration wraps time.Duration for TOML unmarshal of strings like "250ms".
 type duration struct{ time.Duration }
 
 func (d *duration) UnmarshalText(text []byte) error {
@@ -577,5 +524,4 @@ func (d duration) MarshalText() ([]byte, error) {
 	return []byte(d.String()), nil
 }
 
-// NewDuration wraps time.Duration for TOML-compatible flag parsing.
 func NewDuration(d time.Duration) duration { return duration{d} }

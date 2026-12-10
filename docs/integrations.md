@@ -89,7 +89,7 @@ Functions:
 
 | function | meaning |
 |:--|:--|
-| `rate <bps>` | bytes per second as a human string (`2.4 MB/s` style, decimal units) |
+| `rate <bps>` | bytes per second as a human string (`2.4 MB/s` style, 1024-based units matching the UI) |
 | `bits <bps>` | same, in bits per second |
 | `bytes <n>` | byte count as a human string (`16.9 MB` style) |
 | `pad <n> <s>` | pad or truncate `s` to `n` terminal cells; non-positive `n` yields empty |

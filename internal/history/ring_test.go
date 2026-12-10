@@ -6,7 +6,7 @@ import (
 )
 
 func TestTrackerAccumulatesWithinDay(t *testing.T) {
-	// Mock time for a single day: 2026-07-05
+
 	mockTime := time.Date(2026, 7, 5, 10, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return mockTime }
 	defer func() { nowFunc = time.Now }()
@@ -34,7 +34,7 @@ func TestTrackerAccumulatesWithinDay(t *testing.T) {
 }
 
 func TestTrackerResetsOnMonthChange(t *testing.T) {
-	// Mock time start: Jan 15
+
 	mockTime := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return mockTime }
 	defer func() { nowFunc = time.Now }()
@@ -46,7 +46,6 @@ func TestTrackerResetsOnMonthChange(t *testing.T) {
 		t.Errorf("expected TodayDown 100, got %f", tracker.TodayDown)
 	}
 
-	// Change time to Feb 15 (month change, same day number)
 	mockTime = time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC)
 	tracker.RecordBytes(200, 80, 200, 80)
 
@@ -56,14 +55,14 @@ func TestTrackerResetsOnMonthChange(t *testing.T) {
 	if tracker.TodayUp != 80 {
 		t.Errorf("expected TodayUp to reset to 80 on month change, got %f", tracker.TodayUp)
 	}
-	// Peaks should be retained across day changes
+
 	if tracker.PeakDown != 200 {
 		t.Errorf("expected PeakDown 200, got %f", tracker.PeakDown)
 	}
 }
 
 func TestTrackerResetsOnYearChange(t *testing.T) {
-	// Mock time start: Dec 31
+
 	mockTime := time.Date(2025, 12, 31, 23, 59, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return mockTime }
 	defer func() { nowFunc = time.Now }()
@@ -71,7 +70,6 @@ func TestTrackerResetsOnYearChange(t *testing.T) {
 	tracker := NewTracker()
 	tracker.RecordBytes(100, 50, 100, 50)
 
-	// Change time to Jan 1 of next year
 	mockTime = time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC)
 	tracker.RecordBytes(300, 150, 600, 300)
 
@@ -93,7 +91,7 @@ func TestTrackerPeaksMonotonicOverSequences(t *testing.T) {
 	if tr.PeakDown != 900 || tr.PeakUp != 120 {
 		t.Errorf("peaks = (%v, %v), want (900, 120)", tr.PeakDown, tr.PeakUp)
 	}
-	// Decreasing traffic must never lower the peaks.
+
 	tr.RecordBytes(1, 1, 1, 1)
 	if tr.PeakDown != 900 || tr.PeakUp != 120 {
 		t.Errorf("peaks after decrease = (%v, %v), want (900, 120)", tr.PeakDown, tr.PeakUp)
@@ -110,8 +108,7 @@ func TestTrackerRecordBytesUsesExactDeltas(t *testing.T) {
 	defer func() { nowFunc = time.Now }()
 
 	tracker := NewTracker()
-	// The displayed rate is a sliding-window average; multiplying it by the
-	// window duration must not decide the traffic total.
+
 	tracker.RecordBytes(1_000, 500, 123, 45)
 	tracker.RecordBytes(1_000, 500, 77, 55)
 	if tracker.TodayDown != 200 || tracker.TodayUp != 100 {
@@ -139,7 +136,6 @@ func TestTrackerRecordBytesRollsOverAtMidnight(t *testing.T) {
 	}
 }
 
-// Bytes are attributed per interface; the aggregate is their sum.
 func TestRecordBytesForSeparatesInterfaces(t *testing.T) {
 	tr := NewTracker()
 	tr.RecordBytesFor("wlan0", 0, 0, 100, 10)

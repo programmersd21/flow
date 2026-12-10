@@ -2,6 +2,9 @@ package history
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -12,11 +15,6 @@ type ifaceTotalsJSON struct {
 	Up   float64 `json:"up"`
 }
 
-// statsData is the on-disk stats format. TodayDown/TodayUp stay as the
-// aggregate so a v1.0.0 binary reading a v1.1.0 file still sees sane totals;
-// Interfaces carries the per-interface breakdown and is authoritative when
-// present. Files written by v1.0.0 have no Interfaces: their aggregate is
-// preserved under the legacy "" bucket on migration.
 type statsData struct {
 	TodayDown  float64                    `json:"today_down"`
 	TodayUp    float64                    `json:"today_up"`
@@ -26,15 +24,6 @@ type statsData struct {
 	Day        int                        `json:"day"`
 }
 
-// statsPath returns the file used to persist daily totals.
-//
-// FLOW_DATA overrides the location. Without it the path follows the platform
-// convention under the user config dir. The override exists for the same reason
-// as FLOW_CONFIG: so tests, and anyone who wants flow's data kept apart from
-// its config, can point it somewhere else.
-//
-// The directory is created by Save, not here: Load and Reset must not have the
-// side effect of creating storage just because they asked where it lives.
 func statsPath() (string, error) {
 	base := os.Getenv("FLOW_DATA")
 	if base == "" {
@@ -51,7 +40,6 @@ func statsPath() (string, error) {
 	return filepath.Join(base, "flow", "stats.json"), nil
 }
 
-// Reset deletes the persisted stats file. Missing file is not an error.
 func Reset() error {
 	path, err := statsPath()
 	if err != nil {
@@ -63,17 +51,7 @@ func Reset() error {
 	return nil
 }
 
-// Save writes the tracker atomically (temp file + rename) so a crash, a full
-// disk, or a concurrent reader never sees a truncated stats file. The old
-// version truncated in place with os.Create and ignored Close errors.
-func (t *Tracker) Save() error {
-	path, err := statsPath()
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
+func (t *Tracker) toStatsData() statsData {
 	data := statsData{
 		TodayDown: t.TodayDown,
 		TodayUp:   t.TodayUp,
@@ -87,12 +65,70 @@ func (t *Tracker) Save() error {
 			data.Interfaces[name] = ifaceTotalsJSON(it)
 		}
 	}
+	return data
+}
+
+func (t *Tracker) mergedWithDisk() *Tracker {
+	disk := NewTracker()
+	if err := disk.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return t
+	}
+	out := NewTracker()
+	names := map[string]bool{}
+	for name := range disk.ByInterface {
+		names[name] = true
+	}
+	for name := range t.ByInterface {
+		names[name] = true
+	}
+	for name := range t.baseIfaces {
+		names[name] = true
+	}
+	for name := range names {
+		base := t.baseIfaces[name]
+		mine := t.ByInterface[name]
+		d := disk.ByInterface[name]
+		merged := InterfaceTotals{
+			Down: d.Down + max(0, mine.Down-base.Down),
+			Up:   d.Up + max(0, mine.Up-base.Up),
+		}
+		if merged.Down > 0 || merged.Up > 0 {
+			out.ByInterface[name] = merged
+			out.TodayDown += merged.Down
+			out.TodayUp += merged.Up
+		}
+	}
+
+	return out
+}
+
+func (t *Tracker) Save() error {
+	path, err := statsPath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	t.rollDay()
+	data := t.toStatsData()
+	if t.hasBase {
+		merged := t.mergedWithDisk()
+		data = merged.toStatsData()
+
+		t.TodayDown, t.TodayUp = merged.TodayDown, merged.TodayUp
+		t.ByInterface = merged.ByInterface
+		t.baseDown, t.baseUp = merged.TodayDown, merged.TodayUp
+		t.baseIfaces = make(map[string]InterfaceTotals, len(merged.ByInterface))
+		for name, it := range merged.ByInterface {
+			t.baseIfaces[name] = it
+		}
+	}
 	buf, err := json.Marshal(data)
 	if err != nil {
 		return err
 	}
-	// Unique temp names let simultaneous instances write independently. A
-	// fixed .tmp path would let one process rename another's partial file.
+
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".stats-*.tmp")
 	if err != nil {
 		return err
@@ -114,7 +150,20 @@ func (t *Tracker) Save() error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(name, path)
+	if err := os.Rename(name, path); err != nil {
+		return err
+	}
+	syncDir(filepath.Dir(path))
+	return nil
+}
+
+func syncDir(dir string) {
+	d, err := os.Open(dir) //nolint:gosec
+	if err != nil {
+		return
+	}
+	_ = d.Sync()
+	_ = d.Close()
 }
 
 func (t *Tracker) Load() error {
@@ -124,38 +173,38 @@ func (t *Tracker) Load() error {
 	}
 	f, err := os.Open(path)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+
+			t.baseIfaces = map[string]InterfaceTotals{}
+			t.hasBase = true
+		}
 		return err
 	}
 	defer f.Close() //nolint:errcheck
+	dec := json.NewDecoder(f)
 	var data statsData
-	if err := json.NewDecoder(f).Decode(&data); err != nil {
+	if err := dec.Decode(&data); err != nil {
 		return err
 	}
-	t.TodayDown = data.TodayDown
-	t.TodayUp = data.TodayUp
-	if t.TodayDown < 0 {
-		t.TodayDown = 0
+
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return errors.New("history: stats file contains more than one JSON value")
+		}
+		return err
 	}
-	if t.TodayUp < 0 {
-		t.TodayUp = 0
-	}
+	t.TodayDown = saneBytes(data.TodayDown)
+	t.TodayUp = saneBytes(data.TodayUp)
 	t.Year = data.Year
 	t.Month = time.Month(data.Month)
 	t.Day = data.Day
-	// Per-interface breakdown. A v1.0.0 file has none: preserve its aggregate
-	// under the legacy "" bucket instead of discarding valid totals. When a
-	// breakdown exists it is authoritative and the aggregate is its sum.
+
 	t.ByInterface = make(map[string]InterfaceTotals, len(data.Interfaces))
 	if len(data.Interfaces) > 0 {
 		var down, up float64
 		for name, it := range data.Interfaces {
-			d, u := it.Down, it.Up
-			if d < 0 {
-				d = 0
-			}
-			if u < 0 {
-				u = 0
-			}
+			d, u := saneBytes(it.Down), saneBytes(it.Up)
 			t.ByInterface[name] = InterfaceTotals{Down: d, Up: u}
 			down += d
 			up += u
@@ -164,8 +213,21 @@ func (t *Tracker) Load() error {
 	} else if t.TodayDown > 0 || t.TodayUp > 0 {
 		t.ByInterface[""] = InterfaceTotals{Down: t.TodayDown, Up: t.TodayUp}
 	}
-	// A file written on an earlier calendar day must not present yesterday's
-	// totals as today's. rollDay zeroes them and stamps the current date.
+
 	t.rollDay()
+
+	t.baseDown, t.baseUp = t.TodayDown, t.TodayUp
+	t.baseIfaces = make(map[string]InterfaceTotals, len(t.ByInterface))
+	for name, it := range t.ByInterface {
+		t.baseIfaces[name] = it
+	}
+	t.hasBase = true
 	return nil
+}
+
+func saneBytes(v float64) float64 {
+	if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
+	return v
 }

@@ -10,10 +10,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// TestGradientHexRespectsANSIPalette is a regression test: the `ansi` theme
-// carries terminal palette *indices* and leaves its RGB stops zeroed.
-// GradientHex used to read the zeroed stops, so every waveform cell came out
-// #000000 and the whole graph rendered black on that theme.
 func TestGradientHexRespectsANSIPalette(t *testing.T) {
 	SetTheme("ansi")
 	defer SetTheme("default")
@@ -39,7 +35,6 @@ func TestGradientHexRespectsANSIPalette(t *testing.T) {
 	}
 }
 
-// TestAccentStylesHonourANSI: Down/Up accents must not resolve to black either.
 func TestAccentStylesHonourANSI(t *testing.T) {
 	SetTheme("ansi")
 	defer SetTheme("default")
@@ -58,7 +53,6 @@ func TestAccentStylesHonourANSI(t *testing.T) {
 	}
 }
 
-// TestGradientHexRGBForRGBThemes guards the normal path.
 func TestGradientHexRGBForRGBThemes(t *testing.T) {
 	SetTheme("default")
 	got := GradientHex(true, 0.5)
@@ -70,8 +64,6 @@ func TestGradientHexRGBForRGBThemes(t *testing.T) {
 	}
 }
 
-// TestDimColorLeavesPaletteIndicesAlone: palette indices are not hex, and
-// parsing them as hex silently yielded black chrome (gridlines, peak line).
 func TestDimColorLeavesPaletteIndicesAlone(t *testing.T) {
 	for _, idx := range []string{"4", "12", "6"} {
 		if got := DimColor(idx, 0.5); got != idx {
@@ -86,7 +78,6 @@ func TestDimColorLeavesPaletteIndicesAlone(t *testing.T) {
 	}
 }
 
-// Every built-in theme must produce non-black waveform colors.
 func TestAllThemesProduceVisibleWaveform(t *testing.T) {
 	defer SetTheme("default")
 	names := []string{}
@@ -108,8 +99,8 @@ func TestAllThemesProduceVisibleWaveform(t *testing.T) {
 
 func TestAtelierHousePaletteAndLinearThemeAreAvailable(t *testing.T) {
 	defer SetTheme("default")
-	if len(themes) != 18 {
-		t.Fatalf("built-in theme count = %d, want 18", len(themes))
+	if len(themes) != 22 {
+		t.Fatalf("built-in theme count = %d, want 22", len(themes))
 	}
 	if down, up := ThemeSwatches("atelier"); down != "#69c49b" || up != "#5ebfd1" {
 		t.Fatalf("atelier accents = %q/%q, want bright sage/cyan", down, up)
@@ -146,10 +137,6 @@ func TestLegacyDefaultThemeAliasesAtelier(t *testing.T) {
 	}
 }
 
-// The ANSI theme's signature accents must be blue (download) and green
-// (upload) like every other theme. The old code sampled the middle of the
-// gradient and painted the hero digits cyan and yellow; the swatches, sunken
-// into the same 0.5 stop, matched the mistake instead of the theme.
 func TestANSIAccentsAreBlueAndGreen(t *testing.T) {
 	SetTheme("ansi")
 	defer SetTheme("default")
@@ -172,21 +159,17 @@ func TestANSIAccentsAreBlueAndGreen(t *testing.T) {
 	}
 }
 
-// ANSI gradients must climb to a vibrant bright stop at the crest (bright cyan
-// for download, bright yellow for upload) rather than washed-out white.
 func TestANSIGradientsEndBright(t *testing.T) {
 	SetTheme("ansi")
 	defer SetTheme("default")
-	if got := GradientHex(true, 1); got != "14" {
-		t.Errorf("download crest = %q, want 14", got)
+	if got := GradientHex(true, 1); got != "12" {
+		t.Errorf("download crest = %q, want 12", got)
 	}
-	if got := GradientHex(false, 1); got != "11" {
-		t.Errorf("upload crest = %q, want 11", got)
+	if got := GradientHex(false, 1); got != "10" {
+		t.Errorf("upload crest = %q, want 10", got)
 	}
 }
 
-// Status tokens on the ANSI theme use the bright variants so latency bands
-// stay legible on dark backgrounds.
 func TestANSIStatusTokensUseBrightVariants(t *testing.T) {
 	SetTheme("ansi")
 	defer SetTheme("default")

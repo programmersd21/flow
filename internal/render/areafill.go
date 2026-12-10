@@ -4,9 +4,6 @@ import (
 	"math"
 )
 
-// CatmullRomInterpolate interpolates samples at fractional index t in
-// [0, len(samples)-1]. The result is clamped to [0,1] so the crest never
-// overshoots below the baseline.
 func CatmullRomInterpolate(samples []float64, t float64) float64 {
 	n := len(samples)
 	if n == 0 {
@@ -44,11 +41,6 @@ func CatmullRomInterpolate(samples []float64, t float64) float64 {
 	return val
 }
 
-// DrawAreaFill paints a solid filled waveform into the canvas (dots only, no
-// colors; call ColorRows afterwards). samples are normalized to [0,1].
-// If inverted is false (download half): baseline is the bottom dot row, fills
-// upward. If inverted is true (upload half): baseline is the top dot row,
-// fills downward.
 func DrawAreaFill(c *Canvas, samples []float64, inverted bool) {
 	if c.W <= 0 || c.H <= 0 || len(samples) == 0 {
 		return
@@ -76,36 +68,52 @@ func DrawAreaFill(c *Canvas, samples []float64, inverted bool) {
 	}
 }
 
-// ColorRows assigns per-row band colors from the full LUT: the axis end is
-// the dimmest band, the crest the brightest. Every filled cell in the same row
-// shares one color, which keeps the waveform smooth — per-cell coloring
-// produced vertical striping artifacts.
-func ColorRows(c *Canvas, lut *LUT, inverted bool) {
-	if lut == nil || lut.Empty() || c.H <= 0 {
+func ColorGradient(c *Canvas, table []string, inverted bool) {
+	if c == nil || len(table) == 0 || c.H <= 0 || c.W <= 0 {
 		return
 	}
-	denom := c.H - 1
-	if denom < 1 {
-		denom = 1
-	}
+	dotRows := 4 * c.H
 	for cy := 0; cy < c.H; cy++ {
-		var frac float64
-		if !inverted {
-			frac = float64(c.H-1-cy) / float64(denom) // axis at bottom
-		} else {
-			frac = float64(cy) / float64(denom) // axis at top
-		}
-		col := lut.SampleColor(frac)
 		for cx := 0; cx < c.W; cx++ {
-			if c.Cell(cx, cy) != ' ' {
-				c.SetColor(cx, cy, col)
+			if c.Cell(cx, cy) == ' ' {
+				continue
 			}
+			idx := -1
+			for dy := 0; dy < 4; dy++ {
+				for dx := 0; dx < 2; dx++ {
+					y := cy*4 + dy
+					if !c.HasDot(cx*2+dx, y) {
+						continue
+					}
+					d := y
+					if !inverted {
+						d = dotRows - 1 - y
+					}
+					if d > idx {
+						idx = d
+					}
+				}
+			}
+			if idx < 0 {
+				continue
+			}
+			ti := 0
+			if len(table) > 1 {
+				ti = idx * (len(table) - 1) / (dotRows - 1)
+			} else {
+				ti = 0
+			}
+			if ti < 0 {
+				ti = 0
+			}
+			if ti >= len(table) {
+				ti = len(table) - 1
+			}
+			c.SetColor(cx, cy, table[ti])
 		}
 	}
 }
 
-// Smooth applies an exponential moving average for display only.
-// factor in [0,1]: higher = smoother/laggier. Raw data is untouched.
 func Smooth(samples []float64, factor float64) []float64 {
 	if len(samples) == 0 || factor <= 0 {
 		return samples

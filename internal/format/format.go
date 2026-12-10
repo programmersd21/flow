@@ -10,13 +10,14 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-// disabled reports whether color output is suppressed.
 func disabled() bool {
-	_, ok := os.LookupEnv("NO_COLOR")
-	return ok
+	if _, ok := os.LookupEnv("NO_COLOR"); ok {
+		return true
+	}
+
+	return strings.EqualFold(os.Getenv("TERM"), "dumb")
 }
 
-// Data is the template context for --format.
 type Data struct {
 	Iface       string
 	DownBps     float64
@@ -31,11 +32,10 @@ type Data struct {
 	LossPct     float64
 	JitterMs    float64
 	Time        string
-	// DownSamples holds recent raw rates for the spark function.
+
 	DownSamples []float64
 }
 
-// funcs is the small documented function set available in templates.
 var funcs = template.FuncMap{
 	"rate": func(bps float64) string {
 		return humanRate(bps, false)
@@ -49,6 +49,9 @@ var funcs = template.FuncMap{
 	"pad": func(n int, s string) string {
 		if n <= 0 {
 			return ""
+		}
+		if n > 10000 {
+			n = 10000
 		}
 		return PadToWidth(s, n)
 	},
@@ -83,8 +86,7 @@ var funcs = template.FuncMap{
 		}
 		var sb strings.Builder
 		for _, v := range samples {
-			// A negative or NaN sample must index block 0, not panic on a
-			// negative slice index.
+
 			if math.IsNaN(v) || v < 0 {
 				v = 0
 			}
@@ -112,8 +114,7 @@ func humanRate(bps float64, bits bool) string {
 	if bits {
 		unit = "b/s"
 	}
-	// Binary (1024-based) divisors, matching the UI's FormatBpsExt so
-	// {{rate .DownBps}} and {{.Down}} agree for the same sample.
+
 	switch {
 	case bps >= 1<<30:
 		return fmt.Sprintf("%.2f G%s", bps/(1<<30), unit)
@@ -126,7 +127,6 @@ func humanRate(bps float64, bits bool) string {
 	}
 }
 
-// Bytes formats a byte count for humans ("16.9 MB").
 func Bytes(b float64) string {
 	return humanBytes(b)
 }
@@ -135,7 +135,7 @@ func humanBytes(b float64) string {
 	if b < 0 || math.IsNaN(b) || math.IsInf(b, 0) {
 		b = 0
 	}
-	// Binary divisors, matching the rest of flow (see humanRate).
+
 	switch {
 	case b >= 1<<30:
 		return fmt.Sprintf("%.1f GB", b/(1<<30))
@@ -148,13 +148,10 @@ func humanBytes(b float64) string {
 	}
 }
 
-// Compile parses a template once, so streaming modes do not re-parse on every
-// sample. Use Render to execute it.
 func Compile(tmplStr string) (*template.Template, error) {
 	return template.New("format").Funcs(funcs).Parse(tmplStr)
 }
 
-// Render executes a compiled template against data.
 func Render(tmpl *template.Template, data Data) (string, error) {
 	var sb strings.Builder
 	if err := tmpl.Execute(&sb, data); err != nil {
@@ -163,8 +160,6 @@ func Render(tmpl *template.Template, data Data) (string, error) {
 	return sb.String(), nil
 }
 
-// PadToWidth pads or truncates s to exactly width visible terminal cells,
-// keeping ANSI escape sequences intact.
 func PadToWidth(s string, width int) string {
 	if width <= 0 {
 		return ""
@@ -175,10 +170,7 @@ func PadToWidth(s string, width int) string {
 	for _, r := range s {
 		if esc {
 			b.WriteRune(r)
-			// A CSI sequence is ESC '[' then parameter bytes (0x20-0x3f)
-			// up to a final byte (0x40-0x7e). '[' itself sits in the final
-			// range, so ending the escape there would count the rest of
-			// the sequence as printable cells.
+
 			switch {
 			case !csi && r == '[':
 				csi = true
@@ -202,8 +194,7 @@ func PadToWidth(s string, width int) string {
 		b.WriteRune(r)
 		cells += c
 	}
-	// Truncating inside a styled span would leave the caller's terminal in
-	// that color; close it before padding.
+
 	if truncated && strings.Contains(b.String(), "\x1b[") {
 		b.WriteString("\x1b[0m")
 	}

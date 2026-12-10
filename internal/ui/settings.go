@@ -20,8 +20,6 @@ type settingItem struct {
 
 func boolPointer(v bool) *bool { return &v }
 
-// settingsItems is the single source of truth for the in-app settings menu:
-// the renderer, the cursor and persistence all read the same list.
 func settingsItems() []settingItem {
 	return []settingItem{
 		{
@@ -35,18 +33,6 @@ func settingsItems() []settingItem {
 			desc: "vertical gradient in the graph",
 			get:  func(m Model) bool { return m.cfg.GradientEnabled() },
 			set:  func(m *Model, on bool) { m.cfg.UI.Gradient = boolPointer(on) },
-		},
-		{
-			name: "live edge",
-			desc: "soft shading where new samples enter",
-			get:  func(m Model) bool { return m.cfg.GlowEnabled() },
-			set:  func(m *Model, on bool) { m.cfg.UI.Glow = boolPointer(on) },
-		},
-		{
-			name: "burst ripple",
-			desc: "traveling highlight on traffic spikes",
-			get:  func(m Model) bool { return m.cfg.RippleEnabled() },
-			set:  func(m *Model, on bool) { m.cfg.UI.Ripple = boolPointer(on) },
 		},
 		{
 			name: "gridlines",
@@ -85,9 +71,17 @@ func settingsItems() []settingItem {
 		{
 			name: "ping",
 			desc: "latency probes on",
-			get:  func(m Model) bool { return m.cfg.Latency.Enabled },
+			get:  func(m Model) bool { return m.pingTarget() != "" },
 			set: func(m *Model, on bool) {
 				m.cfg.Latency.Enabled = on
+				m.pingDisabled = !on
+
+				m.pingGen++
+				if !on {
+					m.rates.pingLatency = 0
+					m.rates.pingFailed = false
+					m.rates.pingTimeout = false
+				}
 			},
 		},
 	}
@@ -104,16 +98,13 @@ func (m *Model) toggleSetting(idx int) tea.Cmd {
 		m.over.toast = "settings not saved: " + err.Error()
 		m.over.toastAt = time.Now()
 	}
-	// Turning latency probes on must start the probe chain now: nothing
-	// else re-arms it, and the readout would sit on "measuring" forever.
+
 	if items[idx].name == "ping" && !wasOn {
 		return m.quickPing()
 	}
 	return nil
 }
 
-// renderSettings draws a compact, keyboard-driven menu. It reuses overlayBox
-// so it inherits the same terminal-size guarantees as help and themes.
 func renderSettings(m Model) string {
 	w, h := m.width, m.height
 	if w <= 0 {
@@ -132,20 +123,50 @@ func renderSettings(m Model) string {
 		index = len(items) - 1
 	}
 
+	visibleItems := h - 8
+	if m.hideChrome {
+		visibleItems = h - 2
+	}
+	if visibleItems < 1 {
+		visibleItems = 1
+	}
+	startItem := 0
+	if len(items) > visibleItems {
+		startItem = index - visibleItems/2
+		if startItem > len(items)-visibleItems {
+			startItem = len(items) - visibleItems
+		}
+		if startItem < 0 {
+			startItem = 0
+		}
+	}
+	endItem := min(len(items), startItem+visibleItems)
+
+	boxW := w
+	if w > 40 {
+		boxW -= 4
+	}
+	if boxW > 100 {
+		boxW = 100
+	}
+	descBudget := boxW - 6 - 2 - 18 - 2 - 3 - 2
+	if descBudget < 8 {
+		descBudget = 8
+	}
+
 	title := theme.Title().Bold(true).Render("flow") + "  " + theme.Dim().Render("settings")
 	var rows []string
 	if !m.hideChrome {
 		rows = append(rows, "", "  "+title, "  "+theme.Dim().Render("j/k move · enter toggle · esc close"), "")
 	}
 
-	for i, item := range items {
+	for i, item := range items[startItem:endItem] {
+		i += startItem
 		label := item.name
 		if len(label) < 18 {
 			label += strings.Repeat(" ", 18-len(label))
 		}
-		// Fixed-width state field ("on " vs "off"): without it, toggling the
-		// widest row changes the modal's width and the whole box jumps
-		// sideways.
+
 		stateText := "off"
 		if item.get(m) {
 			stateText = "on "
@@ -154,7 +175,7 @@ func renderSettings(m Model) string {
 		if item.get(m) {
 			state = theme.GoodStyle().Render(stateText)
 		}
-		line := "  " + label + "  " + state + "  " + theme.Muted().Render(item.desc)
+		line := "  " + label + "  " + state + "  " + theme.Muted().Render(truncate(item.desc, descBudget))
 		if i == index {
 			line = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(theme.GetAccentColor())).Render("›" + line[1:])
 		} else {
@@ -166,8 +187,7 @@ func renderSettings(m Model) string {
 	if !m.hideChrome {
 		rows = append(rows, "")
 		if m.over.toast != "" {
-			// Bound the toast to the widest item row so a long save error
-			// cannot widen (and shift) the modal either.
+
 			maxRowW := 0
 			for _, r := range rows {
 				if w := lipgloss.Width(r); w > maxRowW {

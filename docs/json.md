@@ -31,7 +31,7 @@ never removed or repurposed.
 A real `--json-stream` line looks like this (numbers are floats):
 
 ```jsonl
-{"status":"ok","timestamp":"2026-12-08T10:19:17.202252604Z","interface":"wlan0","download_bps":87359.56,"upload_bps":1641711.83,"download_bytes_per_second":87359.56,"upload_bytes_per_second":1641711.83,"download_human":"85 KB/s","upload_human":"1.6 MB/s","peak_down_bps":135358.55,"peak_up_bps":3283404.99,"unit_display":"KB/s"}
+{"status":"ok","timestamp":"2026-12-08T10:19:17.202252604Z","interface":"wlan0","download_bps":87359.56,"upload_bps":1641711.83,"download_bytes_per_second":87359.56,"upload_bytes_per_second":1641711.83,"download_human":"85 KB/s","upload_human":"1.6 MB/s","peak_down_bps":135358.55,"peak_up_bps":3283404.99,"unit_display":"MB/s"}
 ```
 
 ## Contract
@@ -49,7 +49,7 @@ A real `--json-stream` line looks like this (numbers are floats):
 | `upload_human` | string | | preformatted rate, with `--bits` applied |
 | `peak_down_bps` | number | bytes per second | highest download rate since this process started |
 | `peak_up_bps` | number | bytes per second | highest upload rate since this process started |
-| `unit_display` | string | | unit of the `*_human` strings (for example `MB/s`, or `Mb/s` with `--bits`) |
+| `unit_display` | string | | unit of the larger of the two `*_human` strings (for example `MB/s`, or `Mb/s` with `--bits`) |
 
 Rules worth knowing:
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"runtime/debug"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	xterm "github.com/charmbracelet/x/term"
 
 	"github.com/charmbracelet/colorprofile"
 
@@ -24,28 +26,16 @@ import (
 	"github.com/programmersd21/flow/internal/ui"
 )
 
-// version is injected at build time with
-//
-//	-ldflags "-X main.version=$(cat VERSION)"
-//
-// which is what Makefile and GoReleaser do. Other builds (notably
-// "go install ...@latest", which applies no ldflags) fall back to the module
-// version recorded in the binary, so --version cannot silently report a stale
-// number that was hardcoded here.
 var version = "dev"
 
-// cleanSemver matches plain release versions, not pseudo-versions.
 var cleanSemver = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
-// buildVersion returns the version to display: the injected value when present,
-// otherwise the module version from build info, otherwise "dev".
 func buildVersion() string {
 	if v := strings.TrimSpace(version); v != "" && v != "dev" {
 		return v
 	}
 	if info, ok := debug.ReadBuildInfo(); ok {
-		// Only a real release tag is meaningful. Pseudo-versions from a local
-		// build (v0.3.3-0.2026...+dirty) would be noise in a status bar.
+
 		if v := strings.TrimPrefix(info.Main.Version, "v"); cleanSemver.MatchString(v) {
 			return v
 		}
@@ -95,26 +85,43 @@ func main() {
 		return
 	}
 
+	switch *flagView {
+	case "", "hero", "compact", "mini", "tiny":
+	default:
+		fmt.Fprintf(os.Stderr, "flow: --view %q unknown; using configured view\n", *flagView)
+		*flagView = ""
+	}
+	switch *flagWindow {
+	case "", "1m", "5m", "15m", "1h", "24h":
+	default:
+		fmt.Fprintf(os.Stderr, "flow: --window %q unknown; using configured window\n", *flagWindow)
+		*flagWindow = ""
+	}
+	if *flagWidth < 0 {
+		fmt.Fprintf(os.Stderr, "flow: --width %d invalid; ignoring\n", *flagWidth)
+		*flagWidth = 0
+	} else if *flagWidth > 10000 {
+		fmt.Fprintf(os.Stderr, "flow: --width %d too large; using 10000\n", *flagWidth)
+		*flagWidth = 10000
+	}
+
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "flow: config error: %v\n", err)
-		// Non-fatal: continue with defaults already populated.
+
 	}
-	// Surface load-time warnings (unknown keys, clamped values) so config
-	// mistakes are visible instead of silently ignored.
+
 	for _, w := range cfg.Warnings() {
 		fmt.Fprintf(os.Stderr, "flow: config: %s\n", w)
 	}
-	// Snapshot the on-disk config before CLI overrides so a later in-app
-	// save cannot persist one-off flags (--interface, --refresh, ...).
+
 	persistCfg := cfg
 
 	if *flagIface != "" {
 		cfg.Interface = *flagIface
 	}
 	if *flagRefresh != 0 {
-		// Apply the same bounds as the config file so a typo cannot flood
-		// the sampler (or stall one-shot modes) with an absurd cadence.
+
 		switch {
 		case *flagRefresh < 10*time.Millisecond:
 			fmt.Fprintf(os.Stderr, "flow: --refresh %s too small; using 10ms\n", *flagRefresh)
@@ -129,14 +136,14 @@ func main() {
 		cfg.NoColor = true
 	}
 	if cfg.NoColor {
-		_ = os.Setenv("NO_COLOR", "1") // honoured by Lip Gloss automatically
+		_ = os.Setenv("NO_COLOR", "1")
 	}
 	if *flagBits {
 		cfg.Bits = true
 	}
 	if *flagPing != "" {
 		cfg.PingTarget = *flagPing
-		cfg.Latency.Targets = nil // the flag wins over a configured target list
+		cfg.Latency.Targets = nil
 		cfg.Latency.Enabled = true
 	}
 	if *flagNoAnim {
@@ -158,28 +165,27 @@ func main() {
 	}
 
 	if *flagFormat != "" {
-		runFormat(smp, *flagFormat, *flagJSONStream, *flagWidth, cfg.Bits)
+		runFormat(smp, *flagFormat, *flagJSONStream, *flagWidth, cfg.Bits, refresh, cfg.HistoryEnabled())
 		return
 	}
 
 	if *flagJSONStream {
-		runJSONStream(smp, cfg.Bits)
+		runJSONStream(smp, cfg.Bits, refresh)
 		return
 	}
 
 	if *flagJSON || *flagOnce {
-		runOnce(smp, *flagJSON, cfg.Bits)
+		runOnce(smp, *flagJSON, cfg.Bits, refresh)
 		return
 	}
 
 	if *flagTiny {
-		runTiny(smp, cfg.Bits, *flagWidth)
+		runTiny(smp, cfg.Bits, *flagWidth, refresh)
 		return
 	}
 
-	// Non-TTY stdout (pipes, scripts): default to a single tiny line.
 	if !isTTY(os.Stdout) {
-		runTiny(smp, cfg.Bits, *flagWidth)
+		runTiny(smp, cfg.Bits, *flagWidth, refresh)
 		return
 	}
 
@@ -188,11 +194,8 @@ func main() {
 		ifaces = []string{cfg.Interface}
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	go smp.Run(ctx)
-
 	var forced ui.ViewMode
-	// Precedence: --view, then --mini/--compact, then the configured view.
+
 	view := *flagView
 	if view == "" {
 		switch {
@@ -212,12 +215,14 @@ func main() {
 	case "mini":
 		forced = ui.ViewMini
 	case "tiny":
-		runTiny(smp, cfg.Bits, *flagWidth)
+		runTiny(smp, cfg.Bits, *flagWidth, refresh)
 		return
 	default:
-		fmt.Fprintf(os.Stderr, "flow: --view %q unknown; using hero\n", view)
 		forced = ui.ViewHero
 	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go smp.Run(ctx)
 
 	initialIface := cfg.Interface
 	if initialIface == "" {
@@ -237,7 +242,7 @@ func main() {
 		}
 	}
 
-	model = model.WithAltScreen(!*flagCompact && !*flagMini)
+	model = model.WithAltScreen(forced == ui.ViewHero)
 	var opts []tea.ProgramOption
 	if cfg.NoColor {
 		opts = append(opts, tea.WithColorProfile(colorprofile.ASCII))
@@ -254,18 +259,17 @@ func main() {
 	}
 }
 
-func runTiny(smp *sampler.Sampler, bits bool, width int) {
+func runTiny(smp *sampler.Sampler, bits bool, width int, refresh time.Duration) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	go smp.Run(ctx)
 
-	// The first sample establishes the counter baseline; the second carries a
-	// real delta. Both must tolerate transient read errors.
-	if _, err := awaitSample(smp, startupTimeout); err != nil {
+	timeout := sampleTimeout(refresh)
+	if _, err := awaitSample(smp, timeout); err != nil {
 		fatalSample(err)
 	}
-	s, err := awaitSample(smp, startupTimeout)
+	s, err := awaitSample(smp, timeout)
 	if err != nil {
 		fatalSample(err)
 	}
@@ -278,26 +282,28 @@ func runTiny(smp *sampler.Sampler, bits bool, width int) {
 	if width > 0 {
 		line = format.PadToWidth(line, width)
 	}
-	fmt.Println(line)
+	if _, err := fmt.Fprintln(os.Stdout, line); err != nil {
+		fatalSample(fmt.Errorf("write output: %w", err))
+	}
 }
 
-func runOnce(smp *sampler.Sampler, asJSON bool, bits bool) {
+func runOnce(smp *sampler.Sampler, asJSON bool, bits bool, refresh time.Duration) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	go smp.Run(ctx)
 
-	s1, err := awaitSample(smp, startupTimeout)
+	timeout := sampleTimeout(refresh)
+	s1, err := awaitSample(smp, timeout)
 	if err != nil {
 		fatalSample(err)
 	}
-	s, err := awaitSample(smp, startupTimeout)
+	s, err := awaitSample(smp, timeout)
 	if err != nil {
 		fatalSample(err)
 	}
 	cancel()
 
-	// Peaks are tracked over the samples this process actually observed.
 	tr := history.NewTracker()
 	tr.RecordBytesFor(s1.Interface, s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
 	tr.RecordBytesFor(s.Interface, s.DownBps, s.UpBps,
@@ -311,9 +317,7 @@ func runOnce(smp *sampler.Sampler, asJSON bool, bits bool) {
 			"status":    "ok",
 			"timestamp": s.At.UTC().Format(time.RFC3339Nano),
 			"interface": s.Interface,
-			// download_bps/upload_bps are byte rates kept for v1.0.0
-			// compatibility; the *_bytes_per_second fields state the unit
-			// plainly. Both carry identical values.
+
 			"download_bps":              s.DownBps,
 			"upload_bps":                s.UpBps,
 			"download_bytes_per_second": s.DownBps,
@@ -322,7 +326,7 @@ func runOnce(smp *sampler.Sampler, asJSON bool, bits bool) {
 			"upload_human":              up,
 			"peak_down_bps":             tr.PeakDown,
 			"peak_up_bps":               tr.PeakUp,
-			"unit_display":              autoUnitExt(s.DownBps, bits),
+			"unit_display":              autoUnitExt(math.Max(s.DownBps, s.UpBps), bits),
 		}
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -332,24 +336,26 @@ func runOnce(smp *sampler.Sampler, asJSON bool, bits bool) {
 		return
 	}
 
-	fmt.Printf("%s %s\n",
+	if _, err := fmt.Fprintf(os.Stdout, "%s %s\n",
 		ui.FormatBpsExt(s.DownBps, ui.UnitAuto, bits),
 		ui.FormatBpsExt(s.UpBps, ui.UnitAuto, bits),
-	)
+	); err != nil {
+		fatalSample(fmt.Errorf("write output: %w", err))
+	}
 }
 
-func runJSONStream(smp *sampler.Sampler, bits bool) {
+func runJSONStream(smp *sampler.Sampler, bits bool, refresh time.Duration) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	go smp.Run(ctx)
 
 	enc := json.NewEncoder(os.Stdout)
-	s1, err := awaitSample(smp, startupTimeout)
+	s1, err := awaitSample(smp, sampleTimeout(refresh))
 	if err != nil {
 		fatalSample(err)
 	}
-	// Peaks are the highest rates observed since the stream started.
+
 	tr := history.NewTracker()
 	tr.RecordBytesFor(s1.Interface, s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
 	prevDown, prevUp := s1.DownTotal, s1.UpTotal
@@ -374,36 +380,36 @@ func runJSONStream(smp *sampler.Sampler, bits bool) {
 			"upload_human":              ui.FormatBpsExt(s.UpBps, ui.UnitAuto, bits),
 			"peak_down_bps":             tr.PeakDown,
 			"peak_up_bps":               tr.PeakUp,
-			"unit_display":              autoUnitExt(s.DownBps, bits),
+			"unit_display":              autoUnitExt(math.Max(s.DownBps, s.UpBps), bits),
 		}); err != nil {
-			fmt.Fprintf(os.Stderr, "flow: stopping JSON stream: %v\n", err)
-			return
+			fatalSample(fmt.Errorf("write JSON stream: %w", err))
 		}
 	}
 }
 
-// isTTY reports whether the file is a character device (terminal).
 func isTTY(f *os.File) bool {
-	fi, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return fi.Mode()&os.ModeCharDevice != 0
+	return xterm.IsTerminal(f.Fd())
 }
 
-// startupTimeout bounds how long one-shot modes wait for a readable sample.
-// The sampler retries transient read errors; a permanent fault must produce a
-// useful diagnostic instead of hanging or exiting on the first error sample.
 const startupTimeout = 3 * time.Second
 
-// awaitSample waits for the first non-error sample within timeout.
+func sampleTimeout(refresh time.Duration) time.Duration {
+	if d := 4*refresh + time.Second; d > startupTimeout {
+		return d
+	}
+	return startupTimeout
+}
+
 func awaitSample(smp *sampler.Sampler, timeout time.Duration) (sampler.Sample, error) {
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	var lastErr error
 	for {
 		select {
-		case s := <-smp.Out:
+		case s, ok := <-smp.Out:
+			if !ok {
+				return sampler.Sample{}, fmt.Errorf("sampler stopped before a sample was available")
+			}
 			if s.Err == nil {
 				return s, nil
 			}
@@ -422,7 +428,6 @@ func fatalSample(err error) {
 	os.Exit(1)
 }
 
-// cumulativeDelta handles a sampler restart: its counters begin again at zero.
 func cumulativeDelta(current, previous uint64) uint64 {
 	if current < previous {
 		return current
@@ -430,10 +435,12 @@ func cumulativeDelta(current, previous uint64) uint64 {
 	return current - previous
 }
 
-// todayTotals loads persisted today totals. Missing file means zeros, never an error.
-func todayTotals() (float64, float64) {
+func todayTotals(enabled bool) (float64, float64) {
+	if !enabled {
+		return 0, 0
+	}
 	tr := history.NewTracker()
-	_ = tr.Load() // fresh day or missing file: zeros are correct
+	_ = tr.Load()
 	return tr.TodayDown, tr.TodayUp
 }
 
@@ -463,9 +470,8 @@ func autoUnitExt(bps float64, bits bool) string {
 	}
 }
 
-func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, bits bool) {
-	// Compile before sampling: a bad template is a usage error and should fail
-	// immediately, not after the first sample.
+func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, bits bool, refresh time.Duration, storageEnabled bool) {
+
 	tmpl, err := format.Compile(tmplStr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "flow: template error: %v\n", err)
@@ -477,7 +483,8 @@ func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, bit
 
 	go smp.Run(ctx)
 
-	s1, err := awaitSample(smp, startupTimeout)
+	timeout := sampleTimeout(refresh)
+	s1, err := awaitSample(smp, timeout)
 	if err != nil {
 		fatalSample(err)
 	}
@@ -485,19 +492,11 @@ func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, bit
 	tr.RecordBytesFor(s1.Interface, s1.DownBps, s1.UpBps, s1.DownTotal, s1.UpTotal)
 	prevDown, prevUp := s1.DownTotal, s1.UpTotal
 
-	// Today totals are read once: they only change when this process writes
-	// them, which format mode never does.
-	todayDown, todayUp := todayTotals()
+	todayDown, todayUp := todayTotals(storageEnabled)
 
-	// recentDown feeds {{spark .DownSamples}}; it mirrors the sample stream
-	// rather than the full history so streaming stays allocation-light.
 	recentDown := make([]float64, 0, 60)
 
-	for s := range smp.Out {
-		if s.Err != nil {
-			fmt.Fprintf(os.Stderr, "flow: transient read error: %v\n", s.Err)
-			continue
-		}
+	emit := func(s sampler.Sample) {
 		tr.RecordBytesFor(s.Interface, s.DownBps, s.UpBps,
 			cumulativeDelta(s.DownTotal, prevDown),
 			cumulativeDelta(s.UpTotal, prevUp))
@@ -527,9 +526,26 @@ func runFormat(smp *sampler.Sampler, tmplStr string, stream bool, width int, bit
 		if width > 0 {
 			out = format.PadToWidth(out, width)
 		}
-		fmt.Println(out)
-		if !stream {
-			return
+		if _, err := fmt.Fprintln(os.Stdout, out); err != nil {
+			fatalSample(fmt.Errorf("write output: %w", err))
 		}
+	}
+
+	if !stream {
+
+		s, err := awaitSample(smp, timeout)
+		if err != nil {
+			fatalSample(err)
+		}
+		emit(s)
+		return
+	}
+
+	for s := range smp.Out {
+		if s.Err != nil {
+			fmt.Fprintf(os.Stderr, "flow: transient read error: %v\n", s.Err)
+			continue
+		}
+		emit(s)
 	}
 }

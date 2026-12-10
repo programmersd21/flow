@@ -7,7 +7,7 @@ import (
 
 func TestCanvasBrailleEncoding(t *testing.T) {
 	c := NewCanvas(2, 1)
-	// dot1 (0,0) -> 0x01, dot4 (1,0) -> 0x08, dot8 (1,3) -> 0x80
+
 	c.Set(0, 0)
 	c.Set(1, 0)
 	c.Set(3, 3)
@@ -20,7 +20,7 @@ func TestCanvasBrailleEncoding(t *testing.T) {
 	if got := c.Cell(5, 5); got != ' ' {
 		t.Errorf("out-of-range Cell = %q, want space", got)
 	}
-	// out-of-range Set must not panic
+
 	c.Set(-1, 0)
 	c.Set(99, 99)
 }
@@ -36,12 +36,12 @@ func TestCatmullRomInterpolate(t *testing.T) {
 	if v := CatmullRomInterpolate(samples, 1); v != 1.0 {
 		t.Errorf("at 1 = %v, want 1", v)
 	}
-	// midpoint must be smooth and bounded
+
 	v := CatmullRomInterpolate(samples, 0.5)
 	if v < 0.4 || v > 1.0 {
 		t.Errorf("at 0.5 = %v, want in [0.4, 1.0]", v)
 	}
-	// clamping: never below 0 or above 1
+
 	spiky := []float64{1.0, 0.0, 1.0}
 	for _, tt := range []float64{-1, 0.5, 1, 2, 99} {
 		if v := CatmullRomInterpolate(spiky, tt); v < 0 || v > 1 {
@@ -52,16 +52,15 @@ func TestCatmullRomInterpolate(t *testing.T) {
 
 func TestAreaFill(t *testing.T) {
 	c := NewCanvas(10, 4)
-	lut := &LUT{Steps: []RGB{{10, 20, 30}, {100, 200, 255}}}
 	samples := []float64{0.2, 0.5, 0.8, 1.0, 0.6, 0.3}
 
 	DrawAreaFill(c, samples, false)
-	ColorRows(c, lut, false)
+	ColorGradient(c, []string{"#0a141e", "#64c8ff"}, false)
 	lines := c.RenderLinesCap(CapTrue)
 	if len(lines) != 4 {
 		t.Fatalf("RenderLinesCap count = %d, want 4", len(lines))
 	}
-	// bottom row must be filled (baseline), top row partial
+
 	if strings.TrimSpace(stripSeq(lines[3])) == "" {
 		t.Error("bottom row should be filled")
 	}
@@ -73,7 +72,7 @@ func TestSmooth(t *testing.T) {
 	if len(out) != len(in) {
 		t.Fatalf("len = %d", len(out))
 	}
-	// smoothing must damp the spikes
+
 	if out[1] >= 1.0 || out[1] <= 0.4 {
 		t.Errorf("smoothed spike = %v, want damped", out[1])
 	}
@@ -82,30 +81,32 @@ func TestSmooth(t *testing.T) {
 	}
 }
 
-func TestLUTSampleClampsFraction(t *testing.T) {
-	lut := &LUT{Steps: []RGB{{255, 255, 255}, {191, 191, 191}, {128, 128, 128}, {64, 64, 64}, {0, 0, 0}}}
-	if got := lut.Sample(0); got != (RGB{255, 255, 255}) {
-		t.Errorf("t=0 -> %v", got)
+func TestColorGradientIndexClamps(t *testing.T) {
+	c := NewCanvas(1, 1)
+	c.Set(0, 3)
+	ColorGradient(c, []string{"#111111", "#222222", "#333333", "#444444"}, false)
+	if got := c.colors[0]; got != "#111111" {
+		t.Errorf("axis dot color = %q, want first table entry", got)
 	}
-	if got := lut.Sample(1); got != (RGB{0, 0, 0}) {
-		t.Errorf("t=1 -> %v", got)
+	c2 := NewCanvas(1, 1)
+	c2.Set(0, 0)
+	ColorGradient(c2, []string{"#111111", "#222222", "#333333", "#444444"}, false)
+	if got := c2.colors[0]; got != "#444444" {
+		t.Errorf("crest dot color = %q, want last table entry", got)
 	}
-	if got := lut.Sample(-1); got != (RGB{255, 255, 255}) {
-		t.Errorf("t=-1 -> %v, want first step", got)
-	}
-	if got := lut.Sample(2); got != (RGB{0, 0, 0}) {
-		t.Errorf("t=2 -> %v, want last step", got)
+	c3 := NewCanvas(1, 1)
+	c3.Set(0, 0)
+	ColorGradient(c3, []string{"#123456"}, false)
+	if got := c3.colors[0]; got != "#123456" {
+		t.Errorf("single-entry table color = %q, want the only entry", got)
 	}
 }
 
-// Palette LUTs carry terminal palette indices all the way to the emitted
-// escape. They must use classic 16-color SGR (30-37/90-97) so the color is the
-// terminal's own, in every color profile.
 func TestPaletteLUTEmitsTrueANSIColors(t *testing.T) {
 	paint := func(palette string) *Canvas {
 		c := NewCanvas(2, 1)
 		DrawAreaFill(c, []float64{1.0}, false)
-		ColorRows(c, &LUT{Palette: []string{palette, palette}}, false)
+		ColorGradient(c, []string{palette, palette}, false)
 		return c
 	}
 	for _, cap := range []ColorCap{CapTrue, Cap256, Cap16} {
@@ -121,12 +122,10 @@ func TestPaletteLUTEmitsTrueANSIColors(t *testing.T) {
 	}
 }
 
-// Under a 16-color cap a truecolor theme must be quantized to a 16-color SGR
-// code, not emitted as a 256-color escape the terminal cannot render.
 func TestCap16QuantizesHexToSixteenColors(t *testing.T) {
 	c := NewCanvas(2, 1)
 	DrawAreaFill(c, []float64{1.0}, false)
-	ColorRows(c, &LUT{Steps: []RGB{{255, 0, 0}, {255, 0, 0}}}, false)
+	ColorGradient(c, []string{"#ff0000", "#ff0000"}, false)
 	if got := c.RenderLinesCap(Cap16)[0]; !strings.Contains(got, "\x1b[91m") {
 		t.Errorf("red under Cap16 = %q, want SGR 91", got)
 	}
@@ -229,8 +228,7 @@ func stripSeq(s string) string {
 			sb.WriteByte(s[i])
 			continue
 		}
-		// Skip a CSI sequence: ESC '[' then parameter bytes up to a final
-		// byte (0x40-0x7e). '[' is itself in the final range.
+
 		i++
 		if i < len(s) && s[i] == '[' {
 			i++
@@ -244,13 +242,12 @@ func stripSeq(s string) string {
 
 func BenchmarkCanvasRenderLines(b *testing.B) {
 	c := NewCanvas(100, 12)
-	lut := &LUT{Steps: []RGB{{0, 100, 200}, {200, 240, 255}}}
 	samples := make([]float64, 40)
 	for i := range samples {
 		samples[i] = 0.5
 	}
 	DrawAreaFill(c, samples, false)
-	ColorRows(c, lut, false)
+	ColorGradient(c, []string{"#0064c8", "#c8f0ff"}, false)
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

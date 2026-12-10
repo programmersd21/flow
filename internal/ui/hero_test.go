@@ -6,11 +6,9 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/programmersd21/flow/internal/history"
-	"github.com/programmersd21/flow/internal/render"
 	"github.com/programmersd21/flow/internal/theme"
 )
 
-// baseModel returns a ready-to-render model for view tests.
 func baseModel(t testing.TB, w, h int) Model {
 	t.Helper()
 	m := newTestModel(t, w, h)
@@ -29,13 +27,15 @@ func TestHeroDigitsUseShadedDirectionalGradients(t *testing.T) {
 			t.Fatalf("row %d widths differ: down=%d up=%d", row, lipgloss.Width(down[row]), lipgloss.Width(up[row]))
 		}
 	}
-	if heroDigitStyle(0, true, true).GetForeground() == heroDigitStyle(digitSize-1, true, true).GetForeground() {
+	shadedDown := renderHeroDigits(2_000_000, false, true, true)
+	shadedUp := renderHeroDigits(2_000_000, false, false, true)
+	if shadedDown[0] == shadedDown[digitSize-1] {
 		t.Fatal("download digits should shade across their five rows")
 	}
-	if heroDigitStyle(0, false, true).GetForeground() == heroDigitStyle(digitSize-1, false, true).GetForeground() {
+	if shadedUp[0] == shadedUp[digitSize-1] {
 		t.Fatal("upload digits should shade across their five rows")
 	}
-	if heroDigitStyle(0, true, true).GetForeground() == heroDigitStyle(0, false, true).GetForeground() {
+	if shadedDown[0] == shadedUp[0] {
 		t.Fatal("download and upload gradients should remain distinct")
 	}
 }
@@ -60,36 +60,18 @@ func TestWindowCycling(t *testing.T) {
 	}
 }
 
-func TestGraphLUTAxisStaysReadable(t *testing.T) {
+func TestGradientAxisStaysReadable(t *testing.T) {
 	defer theme.SetTheme("atelier")
 	theme.SetTheme("atelier")
-	lut := buildThemeLUT(true)
-	lo, hi := lut.Sample(0), lut.Sample(1)
-	loSum := int(lo.R) + int(lo.G) + int(lo.B)
-	hiSum := int(hi.R) + int(hi.G) + int(hi.B)
-	if loSum < 250 {
-		t.Fatalf("axis color %v is too dark to read", lo)
+	table := theme.Gradient(true, 36)
+	if len(table) != 36 {
+		t.Fatalf("table len = %d, want 36", len(table))
 	}
-	if hiSum <= loSum {
-		t.Errorf("crest %v is not brighter than axis %v", hi, lo)
+	if table[0] != "#4fa991" {
+		t.Errorf("axis entry = %q, want first stop #4fa991", table[0])
 	}
-}
-
-func TestLiveGlowStaysBelowTheBrightestStep(t *testing.T) {
-	c := render.NewCanvas(4, 1)
-	c.Set(4, 0)
-	c.SetColor(2, 0, "1")
-	c.Set(6, 0)
-	c.SetColor(3, 0, "1")
-	lut := &render.LUT{Palette: []string{"1", "4", "7", "12"}}
-	brightenNowColumn(c, lut, false)
-
-	got := strings.Join(c.RenderLinesCap(render.Cap16), "")
-	if !strings.Contains(got, "\x1b[") {
-		t.Fatalf("trailing glow produced no color: %q", got)
-	}
-	if strings.Contains(got, "\x1b[94m") {
-		t.Fatalf("live edge used the brightest palette step: %q", got)
+	if table[35] != "#f0f7b0" {
+		t.Errorf("crest entry = %q, want last stop #f0f7b0", table[35])
 	}
 }
 
@@ -108,7 +90,7 @@ func TestWindowedSamples(t *testing.T) {
 	for i := 0; i < 500; i++ {
 		r.Push(float64(i))
 	}
-	m.windowSecs = 1 // 1s at 100ms = 10 samples
+	m.windowSecs = 1
 	got := m.windowedSamples(r)
 	if len(got) != 10 {
 		t.Errorf("windowedSamples for 1s window = %d samples, want 10", len(got))
@@ -120,9 +102,6 @@ func TestWindowedSamples(t *testing.T) {
 	}
 }
 
-// Windows over 1h read the 1s-cadence slow rings, whose capacity covers a
-// full day: the 24h option must never silently show only the fine ring's
-// last hour.
 func TestWindowedHistUsesSlowRingBeyond1h(t *testing.T) {
 	if slowHistCap < 86400 {
 		t.Fatalf("slowHistCap = %d, want >= 86400 (24h at 1s cadence)", slowHistCap)
@@ -142,7 +121,7 @@ func TestWindowedHistUsesSlowRingBeyond1h(t *testing.T) {
 	if got[0] != 3600 || got[len(got)-1] != 89999 {
 		t.Errorf("24h window coverage = [%v..%v], want [3600..89999] (last 24h)", got[0], got[len(got)-1])
 	}
-	// At or under 1h the fine ring still backs the graph.
+
 	m.windowSecs = 3600
 	m.downHist = history.New(400000)
 	for i := 0; i < 400000; i++ {
@@ -153,18 +132,15 @@ func TestWindowedHistUsesSlowRingBeyond1h(t *testing.T) {
 	}
 }
 
-// The displayed ceiling must rise instantly for genuine spikes but fall
-// slowly, so sliding the window does not rescale history every frame.
 func TestStabilizeCeiling(t *testing.T) {
-	// First value and rises: immediate.
+
 	if got := stabilizeCeiling(0, 500); got != 500 {
 		t.Errorf("first ceiling = %v, want 500", got)
 	}
 	if got := stabilizeCeiling(500, 900); got != 900 {
 		t.Errorf("rising ceiling = %v, want 900 (immediate)", got)
 	}
-	// Falls: strictly decreasing, never below target, and slow (one step
-	// closes only 1% of the gap).
+
 	prev := 1000.0
 	step := stabilizeCeiling(prev, 100)
 	if step >= prev || step < 100 {
@@ -186,7 +162,6 @@ func TestStabilizeCeiling(t *testing.T) {
 	}
 }
 
-// Near the target the spring settles exactly instead of crawling.
 func TestSnapIfClose(t *testing.T) {
 	vel := 3.0
 	if got := snapIfClose(10004, 10000, &vel); got != 10000 || vel != 0 {
@@ -215,16 +190,13 @@ func TestScaleCycling(t *testing.T) {
 	}
 }
 
-// TestGraphScaleNeverClipsSteadyTraffic is a regression test: an earlier
-// ceiling of peak*0.6 sat BELOW typical values whenever traffic was steady,
-// so the whole waveform clamped to solid blocks and lost all shape.
 func TestGraphScaleNeverClipsSteadyTraffic(t *testing.T) {
-	// Steady traffic: nothing near zero, peak only ~1.7x typical.
+
 	samples := make([]float64, 200)
 	for i := range samples {
-		samples[i] = 10_000 + float64(i%37)*100 // ~10.0-13.6 KB/s
+		samples[i] = 10_000 + float64(i%37)*100
 	}
-	ceil := graphScale(samples, 13_600) // rollingMax == peak
+	ceil := graphScale(samples, 13_600)
 	peak := samples[len(samples)-1]
 	for _, v := range samples {
 		if normVal(v, ceil, scaleExponent(0)) >= 0.999 {
@@ -233,14 +205,12 @@ func TestGraphScaleNeverClipsSteadyTraffic(t *testing.T) {
 	}
 }
 
-// TestGraphScaleUsesVisiblePeakNotRollingMax: a burst that already scrolled
-// out of the window must not squash the traffic still on screen.
 func TestGraphScaleUsesVisiblePeakNotRollingMax(t *testing.T) {
 	steady := make([]float64, 200)
 	for i := range steady {
 		steady[i] = 8_000 + float64(i%13)*10
 	}
-	ceil := graphScale(steady, 50_000_000) // rolling max from an old burst
+	ceil := graphScale(steady, 50_000_000)
 	peak := steady[len(steady)-1]
 	if normVal(peak, ceil, scaleExponent(0)) < 0.6 {
 		t.Errorf("visible peak should stay tall on screen, got %.2f (ceiling %v, peak %v)",
@@ -248,7 +218,6 @@ func TestGraphScaleUsesVisiblePeakNotRollingMax(t *testing.T) {
 	}
 }
 
-// TestGraphScaleFloorForIdle: an idle link must not magnify noise to full height.
 func TestGraphScaleFloorForIdle(t *testing.T) {
 	noise := []float64{200, 300, 150, 250}
 	ceil := graphScale(noise, 100)
@@ -260,8 +229,6 @@ func TestGraphScaleFloorForIdle(t *testing.T) {
 	}
 }
 
-// TestGraphScaleIsolatesLoneSpike: one 100x sample must not flatten the rest
-// of the visible window. The spike is allowed to clip at the top.
 func TestGraphScaleIsolatesLoneSpike(t *testing.T) {
 	samples := make([]float64, 200)
 	for i := range samples {
@@ -283,9 +250,6 @@ func TestGraphScaleIsolatesLoneSpike(t *testing.T) {
 	}
 }
 
-// TestGraphScaleTracksSustainedBurst: when many samples are high, the burst
-// is real traffic and the ceiling must cover it instead of treating it as an
-// outlier.
 func TestGraphScaleTracksSustainedBurst(t *testing.T) {
 	samples := make([]float64, 200)
 	for i := range samples {
@@ -301,8 +265,6 @@ func TestGraphScaleTracksSustainedBurst(t *testing.T) {
 	}
 }
 
-// TestGraphScaleLiveSpikeDoesNotFlattenHistory: the current animated sample
-// is spike-sized but the window is calm; scale to the window body.
 func TestGraphScaleLiveSpikeDoesNotFlattenHistory(t *testing.T) {
 	samples := make([]float64, 200)
 	for i := range samples {
@@ -314,16 +276,6 @@ func TestGraphScaleLiveSpikeDoesNotFlattenHistory(t *testing.T) {
 	}
 }
 
-// The centering contract, in two halves:
-//
-//  1. joinCentered returns rows that are ALL the same width (a rigid unit),
-//     so the downstream centerFrame treats the pair as one block. Pre-padding
-//     here would be centered a second time and shift the pair right.
-//  2. The full View() output centers that unit in the terminal.
-//
-// Same-unit values must produce byte-identical row widths: nothing moves while
-// the value stays in its unit. Crossing a unit boundary (B/s -> KB/s)
-// legitimately changes the caption width.
 func TestJoinCenteredStableAcrossValues(t *testing.T) {
 	theme.SetTheme("default")
 	width := 96
@@ -355,7 +307,7 @@ func TestJoinCenteredStableAcrossValues(t *testing.T) {
 						pair, i, widths[i], baseline[i])
 				}
 			}
-			// Rigid unit: every row identical width, so centering moves them together.
+
 			for i := 1; i < len(widths); i++ {
 				if widths[i] != widths[0] {
 					t.Errorf("value %v: row %d width %d != row 0 width %d (unit not rigid)",
@@ -366,8 +318,6 @@ func TestJoinCenteredStableAcrossValues(t *testing.T) {
 	}
 }
 
-// TestHeroPairCenteredOnScreen: through the full View(), the digit pair sits
-// centered in the terminal.
 func TestHeroPairCenteredOnScreen(t *testing.T) {
 	theme.SetTheme("default")
 	for _, w := range []int{80, 96, 120} {
@@ -400,14 +350,16 @@ func TestHeroPairCenteredOnScreen(t *testing.T) {
 }
 
 func TestBigDigitShadingIsOptIn(t *testing.T) {
-	flat := heroDigitStyle(0, true, false)
-	flatBottom := heroDigitStyle(digitSize-1, true, false)
-	if flat.GetForeground() != flatBottom.GetForeground() {
-		t.Fatal("big digits must be flat when shading is off")
+	flat := renderHeroDigits(1_000_000, false, true, false)
+	shaded := renderHeroDigits(1_000_000, false, true, true)
+	if len(flat) != digitSize || len(shaded) != digitSize {
+		t.Fatalf("row counts flat=%d shaded=%d", len(flat), len(shaded))
 	}
-	shaded := heroDigitStyle(0, true, true)
-	shadedBottom := heroDigitStyle(digitSize-1, true, true)
-	if shaded.GetForeground() == shadedBottom.GetForeground() {
-		t.Fatal("shaded big digits must vary by row")
+
+	for i := range flat {
+		shadedNorm := strings.ReplaceAll(stripANSI(shaded[i]), "▀", "█")
+		if stripANSI(flat[i]) != shadedNorm {
+			t.Errorf("row %d glyphs differ between flat and shaded", i)
+		}
 	}
 }

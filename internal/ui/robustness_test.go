@@ -10,20 +10,11 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// The invariant under test: for any terminal geometry and any model state,
-// rendering must not panic, must not exceed the terminal height, and must not
-// emit invalid UTF-8. A TUI that draws outside its own frame corrupts the
-// terminal, so these are checked for every mode rather than for a few sizes.
-
-// sizesUnderTest spans 1 column to wide, and 1 row to tall.
 var widthsUnderTest = []int{1, 2, 20, 30, 40, 50, 60, 80, 100, 120, 160, 200, 400}
 var heightsUnderTest = []int{1, 2, 3, 5, 8, 10, 20, 24, 40, 80}
 
 var allModes = []ViewMode{ViewHero, ViewCompact, ViewMini, ViewTiny}
 
-// TestRenderingNeverExceedsTerminal covers the whole grid in one pass. It is a
-// table walk rather than a golden per size: the point is the absence of
-// crashes and overflow, not byte-exact output.
 func TestRenderingNeverExceedsTerminal(t *testing.T) {
 	for _, w := range widthsUnderTest {
 		for _, h := range heightsUnderTest {
@@ -48,9 +39,6 @@ func TestRenderingNeverExceedsTerminal(t *testing.T) {
 	}
 }
 
-// TestRenderingSurvivesHostileState renders every mode with values that have
-// historically caused trouble: no data, zero traffic, NaN, infinities,
-// enormous rates, negative values, and very long names.
 func TestRenderingSurvivesHostileState(t *testing.T) {
 	long := strings.Repeat("verylonginterfacename", 8)
 
@@ -102,8 +90,6 @@ func TestRenderingSurvivesHostileState(t *testing.T) {
 	}
 }
 
-// TestOverlaysNeverExceedTerminal covers the modal overlays, which have their
-// own box chrome and are the most likely to overflow.
 func TestOverlaysNeverExceedTerminal(t *testing.T) {
 	overlays := map[string]func(m *Model){
 		"help":      func(m *Model) { m.over.help = true },
@@ -128,8 +114,7 @@ func TestOverlaysNeverExceedTerminal(t *testing.T) {
 				case "interface":
 					out = renderIfaceDetails(m)
 				case "toast":
-					// A toast borrows the dashboard status row, so exercise the
-					// full View path rather than the raw content lines.
+
 					out = m.View().Content
 				}
 				lines := strings.Split(out, "\n")
@@ -147,27 +132,21 @@ func TestOverlaysNeverExceedTerminal(t *testing.T) {
 	}
 }
 
-// TestNoColorAndReducedMotionMustNotPanic covers the two accessibility modes.
 func TestNoColorAndReducedMotionMustNotPanic(t *testing.T) {
 	for _, noAnim := range []bool{false, true} {
 		for _, showGrid := range []bool{false, true} {
 			m := goldenModel(80, 24)
 			m.noAnim = noAnim
 			m.showGrid = showGrid
-			m.colorCap = 0 // CapNone
+			m.colorCap = 0
 			for range allModes {
-				// Lip Gloss v2 styles emit full-fidelity color and the
-				// program downsamples at the output layer (ASCII when
-				// --no-color is set), so the invariant here is only
-				// that every mode renders. Graph-level CapNone output
-				// without escapes is covered in internal/render tests.
+
 				_ = m.View().Content
 			}
 		}
 	}
 }
 
-// TestDisplayFilterNeverPanics exercises the d filter across every mode.
 func TestDisplayFilterNeverPanics(t *testing.T) {
 	for _, f := range []DisplayFilter{DisplayBoth, DisplayDownOnly, DisplayUpOnly} {
 		for _, mode := range allModes {

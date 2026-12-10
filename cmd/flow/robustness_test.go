@@ -12,8 +12,7 @@ import (
 )
 
 func TestPadToWidthCountsTerminalCells(t *testing.T) {
-	// Padding is counted in terminal cells, not runes: wide runes take two
-	// cells, combining marks none, and ANSI escapes none.
+
 	for _, tc := range []struct{ in, want string }{
 		{"abc", "abc       "},
 		{"网络", "网络      "},

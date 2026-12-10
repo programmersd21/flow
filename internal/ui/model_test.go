@@ -65,7 +65,7 @@ func TestFormatBpsExt_EdgeCases(t *testing.T) {
 }
 
 func TestFormatBpsExt_UnitModes(t *testing.T) {
-	bps := float64(5 * 1024 * 1024) // 5 MB/s
+	bps := float64(5 * 1024 * 1024)
 	if got := FormatBpsExt(bps, UnitKB, false); got != "5120.0 KB/s" {
 		t.Errorf("FormatBpsExt(5MB, KB) = %q; expected 5120.0 KB/s", got)
 	}
@@ -298,13 +298,12 @@ func TestSamplingErrorKeepsDashboardAliveAndClearsOnRecovery(t *testing.T) {
 
 func TestPeakPulseFiresAfterReset(t *testing.T) {
 	m := newTestModel(t, 80, 24)
-	// Reset peaks to 0
+	m.noAnim = false
+
 	m.tracker.PeakDown = 0
 	m.tracker.PeakUp = 0
 	m.rates.downPulse = 0
 
-	// Deliver a positive sample; because PeakDown was 0, it must trigger a pulse
-	// (previously the `> 0` guard swallowed it).
 	sm := sampleMsg{Sample: sampler.Sample{DownBps: 5_000_000, UpBps: 1_000_000, Interface: "eth0"}}
 	nm, _ := m.Update(sm)
 	newModel := nm.(Model)
@@ -335,8 +334,6 @@ func TestModelAccountsBytesFromCumulativeCounters(t *testing.T) {
 	m := newTestModel(t, 80, 24)
 	m.tracker.TodayDown, m.tracker.TodayUp = 0, 0
 
-	// The displayed rates and window length would imply 4 MB / 2 MB. Actual
-	// counter deltas are 100 / 50 bytes: the totals must follow the counters.
 	send := func(totalDown, totalUp uint64) {
 		t.Helper()
 		next, _ := m.Update(sampleMsg{Sample: sampler.Sample{
@@ -358,7 +355,6 @@ func TestModelAccountsBytesFromCumulativeCounters(t *testing.T) {
 		t.Fatalf("second totals = %v/%v, want 300/150", m.tracker.TodayDown, m.tracker.TodayUp)
 	}
 
-	// A pause freezes the display, not the accounting.
 	m.paused = true
 	displayDown := m.rates.dispDown
 	send(800, 400)
@@ -369,8 +365,6 @@ func TestModelAccountsBytesFromCumulativeCounters(t *testing.T) {
 		t.Fatal("paused sample changed the displayed rate")
 	}
 
-	// A sampler restart resets the cumulative counters: treat the new total
-	// as bytes since the reset instead of subtracting a stale larger value.
 	m.paused = false
 	send(25, 10)
 	if m.tracker.TodayDown != 825 || m.tracker.TodayUp != 410 {
@@ -421,7 +415,7 @@ func TestInterfaceCycleStartsAtCurrentInterface(t *testing.T) {
 func TestInterfaceCycleDoesNotSkipFirstWhenNameUnlisted(t *testing.T) {
 	m := newTestModel(t, 80, 24)
 	m.keys = DefaultKeyMap()
-	// "auto" is not a real interface name; cycling must start at all[0].
+
 	m.iface = newIfaceState([]string{"eth0", "wlan0"}, "auto")
 	m.samplerCtx = func() {}
 
@@ -446,10 +440,8 @@ func TestInterfaceListRefreshHandlesHotplug(t *testing.T) {
 		t.Fatalf("cycle after hotplug selected %q, want eth0", m.iface.name)
 	}
 
-	// The selected interface disappears: the next cycle starts at the first
-	// remaining interface instead of skipping it.
 	m.iface.name = "usb0"
-	next, _ = m.Update(ifaceListMsg{all: []string{"lo", "eth0"}})
+	next, _ = m.Update(ifaceListMsg{all: []string{"lo", "eth0"}, gen: m.ifaceGen})
 	m = next.(Model)
 	if m.iface.idx != -1 {
 		t.Fatalf("missing selected interface idx = %d, want -1", m.iface.idx)
@@ -577,9 +569,6 @@ func TestFailedPingIsReportedAsTimeout(t *testing.T) {
 	}
 }
 
-// A non-timeout failure (DNS, refused, no route) must not be mislabeled as
-// a timeout: the user needs to know the target itself is unreachable in a
-// different way.
 func TestFailedPingNonTimeoutIsNotLabeledTimeout(t *testing.T) {
 	m := newTestModel(t, 80, 24)
 	m.cfg.Latency.Enabled = true
@@ -622,9 +611,6 @@ func TestSamplerRestartRearmsWait(t *testing.T) {
 	_ = next
 }
 
-// Toggling a setting changes only its on/off text. The modal must not
-// change width (and jump sideways) when that happens, nor when a long
-// toast appears in the footer.
 func TestSettingsModalWidthStableAcrossToggles(t *testing.T) {
 	m := newTestModel(t, 100, 30)
 	m.over.settings = true
@@ -645,7 +631,7 @@ func TestSettingsModalWidthStableAcrossToggles(t *testing.T) {
 	if before != after {
 		t.Errorf("modal width changed on toggle: %d -> %d", before, after)
 	}
-	// A long toast must not widen the modal either.
+
 	m.over.toast = strings.Repeat("very long save error message ", 4)
 	if got := maxW(m.View().Content); got != before {
 		t.Errorf("modal width changed with toast: %d -> %d", before, got)
@@ -670,7 +656,6 @@ func TestSettingsMenuTogglesAndPersists(t *testing.T) {
 		t.Fatal("o did not open settings")
 	}
 
-	// First item is big-digit shading, default off.
 	if m.cfg.DigitShadingEnabled() {
 		t.Fatal("big-digit shading must default off")
 	}
@@ -690,9 +675,6 @@ func TestSettingsMenuTogglesAndPersists(t *testing.T) {
 	}
 }
 
-// Regression test for the Bubble Tea v2 migration: the spacebar stringifies
-// as "space", not " ", so String() matching silently stopped toggling
-// settings (and scrolling help). Space must behave like enter here.
 func TestSettingsMenuTogglesWithSpacebar(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FLOW_CONFIG", filepath.Join(dir, "config.toml"))
@@ -713,7 +695,7 @@ func TestSettingsMenuTogglesWithSpacebar(t *testing.T) {
 	if !m.cfg.DigitShadingEnabled() {
 		t.Fatal("spacebar did not toggle big-digit shading on")
 	}
-	// And space in help scrolls down a page.
+
 	m.over.settings = false
 	next, _ = m.Update(tea.KeyPressMsg{Text: "?", Code: '?'})
 	m = next.(Model)
@@ -722,8 +704,9 @@ func TestSettingsMenuTogglesWithSpacebar(t *testing.T) {
 	}
 	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m = next.(Model)
-	if m.over.helpScroll != 5 {
-		t.Fatalf("helpScroll after spacebar = %d, want 5", m.over.helpScroll)
+
+	if want := helpMaxStart(m); m.over.helpScroll != want {
+		t.Fatalf("helpScroll after spacebar = %d, want clamped maxStart %d", m.over.helpScroll, want)
 	}
 }
 
@@ -811,8 +794,7 @@ func TestRefreshKeysRearmSamplerWait(t *testing.T) {
 	if model.samplerGen == oldGen {
 		t.Fatal("'+' did not restart the sampler")
 	}
-	// The pending wait unblocks with the stale generation after a restart.
-	// Handling it must re-arm on the current generation, not drop the wait.
+
 	nm, cmd = model.Update(sampleRestartMsg{gen: oldGen})
 	if cmd == nil {
 		t.Fatal("stale restart message did not re-arm the sampler wait")
@@ -832,7 +814,7 @@ func TestRefreshKeysRearmSamplerWait(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("re-armed sampler wait did not deliver within 2s")
 	}
-	// At the fastest step there is no restart and no generation change.
+
 	model.refreshInterval = 25 * time.Millisecond
 	genBefore := model.samplerGen
 	nm, cmd = model.Update(tea.KeyPressMsg{Text: "+", Code: '+'})

@@ -8,17 +8,12 @@ import (
 	gnet "github.com/shirou/gopsutil/v4/net"
 )
 
-// stat builds one counters row.
 func stat(name string, rx, tx uint64) gnet.IOCountersStat {
 	return gnet.IOCountersStat{Name: name, BytesRecv: rx, BytesSent: tx}
 }
 
-// stats builds a slice of counters rows.
 func stats(rows ...gnet.IOCountersStat) []gnet.IOCountersStat { return rows }
 
-// pickAutoForTest drives auto-selection with a supplied counters set and
-// returns the chosen interface, so the selection policy can be tested against
-// specific traffic shapes without depending on real host interfaces.
 func (c *Collector) pickAutoForTest(s []gnet.IOCountersStat) string {
 	name, _, _ := c.pickAuto(s)
 	return name
@@ -34,7 +29,7 @@ func TestIsVirtual(t *testing.T) {
 	real := []string{"eth0", "wlan0", "en0", "enp0s3", "wlp3s0", "igb0", "tunl0"}
 	for _, n := range real {
 		if n == "tunl0" {
-			continue // "tun" prefix intentionally matches tunl0
+			continue
 		}
 		if isVirtual(n) {
 			t.Errorf("isVirtual(%q) = true, want false", n)
@@ -67,13 +62,9 @@ func TestPickBestAllVirtualIsNil(t *testing.T) {
 	}
 }
 
-// The regression that motivated rate-based selection: a long-lived NIC with
-// big lifetime totals wins under a totals heuristic even while it is idle, so a
-// throughput test on another interface looks like background noise.
 func TestAutoSelectionPrefersCurrentlyActiveInterface(t *testing.T) {
 	c := New("auto")
 
-	// First read: eth0 has the largest lifetime total, wlan0 barely used.
 	c.pickAutoForTest(stats(
 		stat("eth0", 900_000_000, 800_000_000),
 		stat("wlan0", 1_000_000, 1_000_000),
@@ -82,12 +73,10 @@ func TestAutoSelectionPrefersCurrentlyActiveInterface(t *testing.T) {
 		t.Fatalf("first read should fall back to totals, got %q", got)
 	}
 
-	// Now wlan0 becomes the busy link while eth0 sits idle. Selection must
-	// move to wlan0 despite eth0's far larger lifetime totals.
-	c.lastAt = c.lastAt.Add(-time.Second) // pretend a second elapsed
+	c.lastAt = c.lastAt.Add(-time.Second)
 	got := c.pickAutoForTest(stats(
-		stat("eth0", 900_000_100, 800_000_100), // +200 B: idle
-		stat("wlan0", 40_001_000, 5_000_000),   // +39 MB: busy
+		stat("eth0", 900_000_100, 800_000_100),
+		stat("wlan0", 40_001_000, 5_000_000),
 	))
 	if got != "wlan0" {
 		t.Errorf("auto selection followed lifetime totals; got %q, want wlan0", got)
@@ -95,14 +84,13 @@ func TestAutoSelectionPrefersCurrentlyActiveInterface(t *testing.T) {
 }
 
 func TestAutoSelectionHoldsIncumbentOnSimilarRates(t *testing.T) {
-	// Both interfaces carrying similar traffic: the display must not flicker
-	// between them, so the incumbent is held.
+
 	c := New("auto")
 	c.pickAutoForTest(stats(stat("eth0", 10_000_000, 5_000_000), stat("wlan0", 1, 1)))
 	c.lastAt = c.lastAt.Add(-time.Second)
 	first := c.current
 	before := c.current
-	// now wlan0 is marginally busier, below the 3x switch ratio
+
 	c.pickAutoForTest(stats(stat("eth0", 20_000_000, 10_000_000), stat("wlan0", 12_000_000, 6_000_000)))
 	if c.current != before {
 		t.Errorf("switched away from incumbent %q on a marginal difference (now %q, first was %q)",
@@ -121,12 +109,11 @@ func TestAutoSelectionIgnoresVirtualInterfaces(t *testing.T) {
 }
 
 func TestAutoSelectionForgetsVanishedInterface(t *testing.T) {
-	// An interface that disappears must not keep its previous counters and
-	// produce a bogus delta when it returns.
+
 	c := New("auto")
 	c.pickAutoForTest(stats(stat("eth0", 10_000_000, 5_000_000), stat("wlan0", 100, 100)))
 	c.lastAt = c.lastAt.Add(-time.Second)
-	c.pickAutoForTest(stats(stat("eth0", 20_000_000, 10_000_000))) // wlan0 gone
+	c.pickAutoForTest(stats(stat("eth0", 20_000_000, 10_000_000)))
 	if _, ok := c.prev["wlan0"]; ok {
 		t.Error("counters for a vanished interface were not dropped")
 	}
@@ -163,12 +150,9 @@ func TestInterfaceDetailsInvalid(t *testing.T) {
 	}
 }
 
-// When the incumbent's counter resets (driver reload, wrap), it has no rate
-// for the interval. Selection must follow the busy challenger's rate, not
-// fall back to lifetime totals where an idle NIC can win.
 func TestAutoSelectionAfterIncumbentCounterReset(t *testing.T) {
 	c := New("auto")
-	// eth0 incumbent (largest lifetime), usb0 huge lifetime but idle, wlan0 busy.
+
 	c.pickAutoForTest(stats(
 		stat("eth0", 50_000_000, 50_000_000),
 		stat("usb0", 900_000_000_000, 0),
@@ -177,25 +161,24 @@ func TestAutoSelectionAfterIncumbentCounterReset(t *testing.T) {
 	if c.current != "usb0" {
 		t.Fatalf("first read = %q, want usb0 by lifetime totals", c.current)
 	}
-	// Make eth0 the incumbent with a busy first interval, then reset it.
+
 	c.current = "eth0"
 	c.lastAt = c.lastAt.Add(-time.Second)
 	c.pickAutoForTest(stats(
-		stat("eth0", 60_000_000, 50_000_000), // +10 MB: rate known
-		stat("usb0", 900_000_000_000, 0),     // idle, huge lifetime
-		stat("wlan0", 22_000_000, 0),         // +20 MB: busy
+		stat("eth0", 60_000_000, 50_000_000),
+		stat("usb0", 900_000_000_000, 0),
+		stat("wlan0", 22_000_000, 0),
 	))
-	// eth0 holds? wlan rate 20MB/s vs eth0 10MB/s: below 3x ratio, holds.
+
 	if c.current != "eth0" {
 		t.Fatalf("expected eth0 to hold, got %q", c.current)
 	}
-	// Now eth0's counter resets to near zero (no rate), usb0 stays idle with
-	// a giant lifetime total, wlan0 keeps moving. Rate-based choice: wlan0.
+
 	c.lastAt = c.lastAt.Add(-time.Second)
 	got := c.pickAutoForTest(stats(
-		stat("eth0", 1000, 1000),         // reset: total < prev
-		stat("usb0", 900_000_000_000, 0), // idle, no movement
-		stat("wlan0", 42_000_000, 0),     // +20 MB this interval
+		stat("eth0", 1000, 1000),
+		stat("usb0", 900_000_000_000, 0),
+		stat("wlan0", 42_000_000, 0),
 	))
 	if got != "wlan0" {
 		t.Errorf("after incumbent reset got %q, want wlan0 (not lifetime-total winner usb0)", got)

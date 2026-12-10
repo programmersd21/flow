@@ -12,7 +12,6 @@ import (
 	"github.com/shirou/gopsutil/v4/process"
 )
 
-// Protocol identifies the transport protocol of a socket.
 type Protocol string
 
 const (
@@ -20,7 +19,6 @@ const (
 	ProtoUDP Protocol = "UDP"
 )
 
-// IPVersion identifies whether a socket is bound to IPv4 or IPv6.
 type IPVersion string
 
 const (
@@ -28,7 +26,6 @@ const (
 	IPv6 IPVersion = "IPv6"
 )
 
-// BindingScope classifies the local address a socket is bound to.
 type BindingScope string
 
 const (
@@ -37,7 +34,6 @@ const (
 	ScopeSpecific BindingScope = "specific"
 )
 
-// Entry represents a single locally listening TCP or bound UDP socket.
 type Entry struct {
 	Protocol    Protocol
 	IPVersion   IPVersion
@@ -49,45 +45,44 @@ type Entry struct {
 	ProcessName string
 }
 
-// Result holds the collected open ports and whether process ownership was
-// partially hidden by OS permissions.
 type Result struct {
 	Entries           []Entry
 	PermissionLimited bool
 }
 
-// Collector enumerates locally listening TCP and bound UDP sockets.
 type Collector interface {
 	Collect(ctx context.Context) (Result, error)
 }
 
-// SystemCollector implements Collector using gopsutil.
 type SystemCollector struct{}
 
-// NewSystemCollector returns a Collector backed by the host OS.
 func NewSystemCollector() Collector {
 	return SystemCollector{}
 }
 
-// Collect enumerates TCP LISTEN and UDP bound sockets on IPv4 and IPv6.
 func (SystemCollector) Collect(ctx context.Context) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
 
-	tcpConns, err := gopsnet.ConnectionsWithContext(ctx, "tcp")
-	if err != nil {
-		return Result{}, fmt.Errorf("ports: tcp connections: %w", err)
+	tcpConns, tcpErr := gopsnet.ConnectionsWithContext(ctx, "tcp")
+	if tcpErr != nil {
+		tcpErr = fmt.Errorf("ports: tcp connections: %w", tcpErr)
 	}
 
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
 
-	udpConns, err := gopsnet.ConnectionsWithContext(ctx, "udp")
-	if err != nil {
-		return Result{}, fmt.Errorf("ports: udp connections: %w", err)
+	udpConns, udpErr := gopsnet.ConnectionsWithContext(ctx, "udp")
+	if udpErr != nil {
+		udpErr = fmt.Errorf("ports: udp connections: %w", udpErr)
 	}
+
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	collectErr := errors.Join(tcpErr, udpErr)
 
 	pidNames := make(map[int32]string)
 	resolve := func(pid int32) string {
@@ -160,9 +155,7 @@ func (SystemCollector) Collect(ctx context.Context) (Result, error) {
 	}
 
 	for _, c := range udpConns {
-		// UDP sockets are connectionless; never label them LISTEN. A socket
-		// with a remote peer is a connected client socket, not a bound
-		// listener, so label it honestly.
+
 		state := "BOUND"
 		if c.Raddr.IP != "" && c.Raddr.IP != "0.0.0.0" && c.Raddr.IP != "::" && c.Raddr.Port != 0 {
 			state = "CONNECTED"
@@ -175,10 +168,9 @@ func (SystemCollector) Collect(ctx context.Context) (Result, error) {
 	return Result{
 		Entries:           entries,
 		PermissionLimited: permLimited,
-	}, nil
+	}, collectErr
 }
 
-// SortMode selects how the open-ports list is ordered.
 type SortMode int
 
 const (
@@ -187,7 +179,6 @@ const (
 	SortProtocol
 )
 
-// String returns the short label shown in the ports overlay.
 func (s SortMode) String() string {
 	switch s {
 	case SortProcess:
@@ -199,7 +190,6 @@ func (s SortMode) String() string {
 	}
 }
 
-// Next cycles port -> process -> protocol -> port.
 func (s SortMode) Next() SortMode {
 	switch s {
 	case SortPort:
@@ -211,14 +201,10 @@ func (s SortMode) Next() SortMode {
 	}
 }
 
-// SortEntries sorts entries deterministically by port.
 func SortEntries(entries []Entry) {
 	SortEntriesBy(entries, SortPort)
 }
 
-// SortEntriesBy sorts entries deterministically using the requested mode. All
-// modes fall back to the original port ordering so equal keys never reshuffle
-// between refreshes.
 func SortEntriesBy(entries []Entry, mode SortMode) {
 	sort.SliceStable(entries, func(i, j int) bool {
 		a, b := entries[i], entries[j]
@@ -246,7 +232,6 @@ func SortEntriesBy(entries []Entry, mode SortMode) {
 	})
 }
 
-// entryLess is the stable tie-breaker shared by every sort mode.
 func entryLess(a, b Entry) bool {
 	if a.LocalPort != b.LocalPort {
 		return a.LocalPort < b.LocalPort
@@ -263,9 +248,6 @@ func entryLess(a, b Entry) bool {
 	return a.PID < b.PID
 }
 
-// DescribeError turns low-level socket collection failures into a short,
-// actionable message for the UI. Errors it does not recognize are returned
-// unchanged.
 func DescribeError(err error) string {
 	if err == nil {
 		return ""
@@ -308,9 +290,7 @@ func normalizeIP(raw string) string {
 	if raw == "" || raw == "*" {
 		return "0.0.0.0"
 	}
-	// Keep the IPv6 zone (interface scope) in the result: two link-local
-	// sockets on different interfaces differ only by zone and must not
-	// collapse into one row.
+
 	host := raw
 	zone := ""
 	if idx := strings.IndexByte(raw, '%'); idx != -1 {

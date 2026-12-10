@@ -95,7 +95,14 @@ not claim the AUR package is updated.
 
 ## verification status (recorded)
 
-Last recorded state, from the v0.4.4 release:
+Last recorded state, from the v1.2.0 release candidate (local
+verification, Linux amd64): `make check`, `make smoke`, `make cross`
+(all six targets), `go test -race ./...`, short fuzz runs on the UI,
+render, and theme targets, `govulncheck ./...` (clean), and
+`nix build .#flow` all pass. macOS/Windows test jobs run in CI only.
+Release-side facts below are unchanged from v0.4.4:
+
+
 
 - v0.4.4 GitHub release: verified (six platform archives plus
   `checksums.txt`).

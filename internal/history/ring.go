@@ -1,7 +1,3 @@
-// Fixed-size ring buffer for sparkline data. The backing buffer is allocated
-// once; Push is allocation-free, while Slice allocates a snapshot copy for
-// the caller.
-
 package history
 
 import "time"
@@ -11,8 +7,8 @@ var nowFunc = time.Now
 type Ring struct {
 	buf  []float64
 	size int
-	head int // index of the oldest element
-	n    int // number of elements currently stored
+	head int
+	n    int
 }
 
 func New(cap int) *Ring {
@@ -23,6 +19,10 @@ func New(cap int) *Ring {
 }
 
 func (r *Ring) Push(v float64) {
+	if r.size == 0 {
+		r.buf = make([]float64, 1)
+		r.size = 1
+	}
 	if r.n < r.size {
 		r.buf[(r.head+r.n)%r.size] = v
 		r.n++
@@ -40,7 +40,20 @@ func (r *Ring) Slice() []float64 {
 	return out
 }
 
-func (r *Ring) Len() int { return r.n }
+func (r *Ring) Tail(n int) []float64 {
+	if r == nil || r.n == 0 || r.size == 0 {
+		return nil
+	}
+	if n < 0 || n > r.n {
+		n = r.n
+	}
+	out := make([]float64, n)
+	start := r.head + r.n - n
+	for i := 0; i < n; i++ {
+		out[i] = r.buf[(start+i)%r.size]
+	}
+	return out
+}
 
 func (r *Ring) Cap() int { return r.size }
 
@@ -49,30 +62,25 @@ func (r *Ring) Reset() {
 	r.n = 0
 }
 
-// InterfaceTotals holds one interface's observed byte totals for today.
 type InterfaceTotals struct {
-	Down float64 // bytes
-	Up   float64 // bytes
+	Down float64
+	Up   float64
 }
 
-// Tracker keeps session peaks and today totals.
-//
-// TodayDown/TodayUp are aggregates across every interface flow monitored
-// today (summed from ByInterface). Bytes are only counted while flow is
-// running: traffic that flowed while it was not running is not reconstructed
-// from OS lifetime counters, which reset on reboot and whose interface
-// identities are not stable across reconnects. The map key is the interface
-// name; totals recorded before per-interface accounting (v1.0.0 files and
-// the legacy RecordBytes API) live under "" and stay in the aggregate.
 type Tracker struct {
 	PeakDown    float64
 	PeakUp      float64
-	TodayDown   float64 // bytes, all interfaces
-	TodayUp     float64 // bytes, all interfaces
+	TodayDown   float64
+	TodayUp     float64
 	ByInterface map[string]InterfaceTotals
 	Year        int
 	Month       time.Month
 	Day         int
+
+	baseDown   float64
+	baseUp     float64
+	baseIfaces map[string]InterfaceTotals
+	hasBase    bool
 }
 
 func NewTracker() *Tracker {
@@ -80,7 +88,6 @@ func NewTracker() *Tracker {
 	return &Tracker{Year: y, Month: m, Day: d, ByInterface: make(map[string]InterfaceTotals)}
 }
 
-// rollDay resets totals when the calendar date changes.
 func (t *Tracker) rollDay() {
 	y, m, d := nowFunc().Date()
 	if y == t.Year && m == t.Month && d == t.Day {
@@ -103,16 +110,10 @@ func (t *Tracker) recordPeaks(downBps, upBps float64) {
 	}
 }
 
-// RecordBytes adds exact non-overlapping byte deltas to today's totals while
-// tracking peaks from the displayed rates, without interface attribution
-// (legacy bucket ""). Intervals and sliding windows play no part here: the
-// bytes came from actual counter differences.
 func (t *Tracker) RecordBytes(downBps, upBps float64, downBytes, upBytes uint64) {
 	t.RecordBytesFor("", downBps, upBps, downBytes, upBytes)
 }
 
-// RecordBytesFor is RecordBytes attributed to one interface. The aggregate
-// TodayDown/TodayUp always include every interface's bytes.
 func (t *Tracker) RecordBytesFor(iface string, downBps, upBps float64, downBytes, upBytes uint64) {
 	t.rollDay()
 	t.recordPeaks(downBps, upBps)
@@ -127,8 +128,8 @@ func (t *Tracker) RecordBytesFor(iface string, downBps, upBps float64, downBytes
 	t.ByInterface[iface] = it
 }
 
-// InterfaceToday returns the bytes recorded today for one interface.
 func (t *Tracker) InterfaceToday(iface string) (down, up float64) {
+	t.rollDay()
 	it := t.ByInterface[iface]
 	return it.Down, it.Up
 }

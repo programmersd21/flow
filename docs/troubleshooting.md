@@ -119,7 +119,8 @@ the `themes/` directory of your config dir (see
   how you select it,
 - `#rrggbb` colors for any gradient stops it defines (an invalid stop
   rejects the whole file silently, so check the syntax first),
-- at least 2 to 3 stops per gradient; missing stops stay black.
+- any stops it defines; unspecified stops repeat the last one given, and
+  an entirely missing gradient inherits the default theme's.
 
 Compare against the worked example in [themes](themes.md).
 

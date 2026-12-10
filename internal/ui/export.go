@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// onOff renders a boolean as a short label for toasts.
 func onOff(b bool) string {
 	if b {
 		return "on"
@@ -18,7 +17,6 @@ func onOff(b bool) string {
 	return "off"
 }
 
-// stripANSISeq removes ANSI escape sequences for plain-text export.
 func stripANSISeq(s string) string {
 	var sb strings.Builder
 	sb.Grow(len(s))
@@ -27,10 +25,7 @@ func stripANSISeq(s string) string {
 			sb.WriteByte(s[i])
 			continue
 		}
-		// Skip the whole sequence. A CSI sequence is ESC '[' plus parameter
-		// bytes (0x20-0x3f) up to a final byte (0x40-0x7e); '[' is itself in
-		// the final range, so stopping there would leak "[31m" into the
-		// plain-text export. Anything else is a two-byte escape.
+
 		i++
 		if i < len(s) && s[i] == '[' {
 			i++
@@ -42,9 +37,6 @@ func stripANSISeq(s string) string {
 	return sb.String()
 }
 
-// exportSnapshot writes the current frame as .ansi (raw) and .txt (plain)
-// to the export dir, XDG pictures, or CWD. Never overwrites: a counter is
-// appended when the name is taken.
 func (m Model) exportSnapshot() (string, error) {
 	frame := m.View().Content
 	stamp := time.Now().Format("20060102-150405")
@@ -96,8 +88,6 @@ func (m Model) exportSnapshot() (string, error) {
 	return ansiPath, nil
 }
 
-// createUnique atomically claims a filename with O_EXCL. Check-then-write can
-// let two concurrent exports choose the same path and silently overwrite one.
 func createUnique(path string) (*os.File, string, error) {
 	ext := filepath.Ext(path)
 	stem := strings.TrimSuffix(path, ext)

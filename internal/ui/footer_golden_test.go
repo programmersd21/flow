@@ -10,11 +10,6 @@ import (
 	"github.com/programmersd21/flow/internal/theme"
 )
 
-// TestFooterGoldenContract asserts the hard non-negotiable rule of flow:
-// THE FOOTER IS FROZEN. The two footer lines of the hero home screen must render
-// exactly as in v0.3.1: same text, same order, same separators.
-// Row 1: q quit · m mode · d filter · t theme · ? help
-// Row 2: g github · u issues · x discuss · $ sponsor
 func TestFooterGoldenContract(t *testing.T) {
 	theme.SetTheme("default")
 	m := Model{
@@ -34,7 +29,6 @@ func TestFooterGoldenContract(t *testing.T) {
 		t.Fatalf("expected at least 2 lines in hero mode, got %d", len(lines))
 	}
 
-	// The last two non-empty lines are the footer rows
 	row1 := stripANSI(lines[len(lines)-2])
 	row2 := stripANSI(lines[len(lines)-1])
 
@@ -50,13 +44,12 @@ func TestFooterGoldenContract(t *testing.T) {
 	}
 }
 
-// TestTinyModeGoldenContract asserts --tiny output contract
 func TestTinyModeGoldenContract(t *testing.T) {
 	m := Model{
 		width:    80,
 		height:   24,
 		viewMode: ViewTiny,
-		rates:    rateState{animDown: 2048, animUp: 1024}, // 2 KB/s down, 1 KB/s up
+		rates:    rateState{animDown: 2048, animUp: 1024},
 	}
 	out := renderTiny(m)
 	clean := stripANSI(out)

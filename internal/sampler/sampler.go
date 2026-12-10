@@ -11,13 +11,9 @@ type Sample struct {
 	DownBps   float64
 	UpBps     float64
 	Interface string
-	// At is the tick the sample was computed for.
+
 	At time.Time
-	// DownTotal and UpTotal are cumulative bytes read since this sampler
-	// started. Consumers take the difference between successive samples for
-	// byte accounting: unlike per-sample deltas, this survives dropped
-	// display samples and interface changes without losing traffic. A
-	// decrease means the sampler restarted.
+
 	DownTotal uint64
 	UpTotal   uint64
 	Err       error
@@ -26,22 +22,11 @@ type Sample struct {
 type entry struct {
 	rx uint64
 	tx uint64
-	dt float64 // elapsed seconds for this slot
+	dt float64
 }
 
-// windowSlots: targets ~1 s window. At 250 ms default = 4 slots.
 const windowSlots = 4
 
-// Sampler turns OS counter readings into smoothed rates.
-//
-// Ownership: Run is the only writer, and it runs in the caller's goroutine.
-// Out is read by the consumer (UI or CLI). The send on Out is deliberately
-// non-blocking: a sample that cannot be delivered immediately is dropped.
-// The UI is freshness-oriented — a stale sample is worse than a missing one,
-// because the display would not match the moment it names — and blocking here
-// would let a stalled consumer stop sampling altogether. That lossiness is a
-// decision, not an oversight, and TestSamplerDoesNotBlockOnSlowConsumer locks
-// it in.
 type Sampler struct {
 	col      collector.Reader
 	interval time.Duration
@@ -57,14 +42,9 @@ type Sampler struct {
 	totalTx uint64
 }
 
-// New returns a sampler reading counters from col. Sampling cadence is set by
-// interval; computed Samples are delivered on Out (see Sampler for the
-// drop-on-stall policy).
 func New(col collector.Reader, interval time.Duration) *Sampler {
 	if interval <= 0 {
-		// time.NewTicker panics on a non-positive interval; callers pass the
-		// validated config refresh, but the constructor is exported and must
-		// not carry a panic it can prevent.
+
 		interval = 100 * time.Millisecond
 	}
 	return &Sampler{
@@ -74,9 +54,6 @@ func New(col collector.Reader, interval time.Duration) *Sampler {
 	}
 }
 
-// resetWindow clears the sliding window. It is used when the sampled
-// interface changes: the window holds deltas for the old link and averaging
-// them into the new one would misreport both.
 func (s *Sampler) resetWindow() {
 	s.ring = [windowSlots]entry{}
 	s.head = 0
@@ -87,6 +64,7 @@ func (s *Sampler) resetWindow() {
 }
 
 func (s *Sampler) Run(ctx context.Context) {
+	defer close(s.Out)
 	prev, err := s.col.Read()
 	prevTime := time.Time{}
 	if err == nil {
@@ -105,18 +83,13 @@ func (s *Sampler) Run(ctx context.Context) {
 		case t := <-ticker.C:
 			snap, err := s.col.Read()
 			if err != nil {
-				// Interface counters can fail briefly during device sleep, link
-				// renegotiation, or platform refresh. Report the fault and retry
-				// on the next cadence; a single OS read error must not terminate
-				// an otherwise healthy monitor.
+
 				s.emitError(ctx, err, t)
 				continue
 			}
 
 			if prevTime.IsZero() {
-				// Startup may have begun while the interface list was unavailable.
-				// Use this successful read as a baseline and wait for the next tick
-				// before reporting a rate.
+
 				prev = snap
 				prevTime = t
 				continue
@@ -127,11 +100,6 @@ func (s *Sampler) Run(ctx context.Context) {
 				dt = s.interval.Seconds()
 			}
 
-			// An interface switch means the counters are unrelated: they are
-			// per-interface lifetime totals, so subtracting across the switch
-			// fabricates a multi-terabyte spike (the old NIC's total minus the
-			// new NIC's). Drop the window and report a zero-baseline tick
-			// instead of a lie.
 			switched := snap.Interface != prev.Interface
 			if switched {
 				s.resetWindow()
@@ -147,14 +115,9 @@ func (s *Sampler) Run(ctx context.Context) {
 				}
 			}
 
-			// Accounting uses non-overlapping counter deltas. The cumulative
-			// totals are monotonic between interface changes and are not tied
-			// to a successful send, so a dropped display sample cannot lose
-			// traffic.
 			s.totalRx += rxDelta
 			s.totalTx += txDelta
 
-			// Update the sliding window.
 			slot := &s.ring[s.head]
 			if s.full {
 				s.rxSum -= slot.rx
@@ -172,8 +135,6 @@ func (s *Sampler) Run(ctx context.Context) {
 				s.full = true
 			}
 
-			// Window seconds this sample's rates are averaged over. The same
-			// value is the divisor, so the rate always matches its window.
 			windowDt := s.dtSum
 			if windowDt <= 0 {
 				windowDt = float64(windowSlots) * s.interval.Seconds()
@@ -199,9 +160,6 @@ func (s *Sampler) Run(ctx context.Context) {
 	}
 }
 
-// emitError reports a failed read without blocking the sampler if the UI is
-// busy. Samples are freshness-first, so a dropped error is preferable to
-// letting presentation delay counter collection.
 func (s *Sampler) emitError(ctx context.Context, err error, at time.Time) {
 	select {
 	case s.Out <- Sample{Err: err, At: at}:

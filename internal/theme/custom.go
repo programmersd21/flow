@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/BurntSushi/toml"
 )
@@ -61,10 +63,8 @@ func loadCustomThemes() []Theme {
 		if err != nil {
 			continue
 		}
-		// A custom theme shadowing a built-in (or another custom) name is
-		// unreachable because lookups search built-ins first; skip it
-		// instead of listing a second row that can never be selected.
-		if seen[t.Name] {
+
+		if seen[t.Name] || t.Name == "default" {
 			continue
 		}
 		seen[t.Name] = true
@@ -73,24 +73,58 @@ func loadCustomThemes() []Theme {
 	return result
 }
 
+func validThemeName(name string) bool {
+	if name == "" || len(name) > 64 {
+		return false
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+func themeTextColor(s, fallback string) (string, error) {
+	if s == "" {
+		return fallback, nil
+	}
+	if _, err := hexToRGBStrict(s); err != nil {
+		return "", err
+	}
+	return s, nil
+}
+
 func parseThemeFile(path string) (Theme, error) {
 	var ct customTheme
 	if _, err := toml.DecodeFile(path, &ct); err != nil {
 		return Theme{}, err
 	}
-	if ct.Name == "" {
-		return Theme{}, fmt.Errorf("theme missing name")
+	ct.Name = strings.TrimSpace(ct.Name)
+	if !validThemeName(ct.Name) {
+		return Theme{}, fmt.Errorf("theme has missing or invalid name")
 	}
-	t := Theme{
-		Name:       ct.Name,
-		TextDim:    ct.TextDim,
-		TextMuted:  ct.TextMuted,
-		TextSoft:   ct.TextSoft,
-		TextBase:   ct.TextBase,
-		TextBright: ct.TextBright,
-		TextPure:   ct.TextPure,
-		Border:     ct.Border,
-		Accent:     ct.Accent,
+	def := themes[0]
+	t := Theme{Name: ct.Name}
+	for _, f := range []struct {
+		dst      *string
+		src      string
+		fallback string
+	}{
+		{&t.TextDim, ct.TextDim, def.TextDim},
+		{&t.TextMuted, ct.TextMuted, def.TextMuted},
+		{&t.TextSoft, ct.TextSoft, def.TextSoft},
+		{&t.TextBase, ct.TextBase, def.TextBase},
+		{&t.TextBright, ct.TextBright, def.TextBright},
+		{&t.TextPure, ct.TextPure, def.TextPure},
+		{&t.Border, ct.Border, def.Border},
+		{&t.Accent, ct.Accent, def.Accent},
+	} {
+		v, err := themeTextColor(f.src, f.fallback)
+		if err != nil {
+			return Theme{}, err
+		}
+		*f.dst = v
 	}
 	for i, s := range ct.Download {
 		if i >= 5 {
@@ -112,10 +146,10 @@ func parseThemeFile(path string) (Theme, error) {
 		}
 		t.UploadStops[i] = c
 	}
-	// Fill any unspecified stops with the last specified one so a short
-	// gradient cannot render an accidental black segment or crest.
-	fillStops := func(stops *[5][3]uint8, n int) {
+
+	fillStops := func(stops *[5][3]uint8, defStops [5][3]uint8, n int) {
 		if n == 0 {
+			*stops = defStops
 			return
 		}
 		last := stops[n-1]
@@ -123,8 +157,8 @@ func parseThemeFile(path string) (Theme, error) {
 			stops[i] = last
 		}
 	}
-	fillStops(&t.DownloadStops, min(len(ct.Download), 5))
-	fillStops(&t.UploadStops, min(len(ct.Upload), 5))
+	fillStops(&t.DownloadStops, def.DownloadStops, min(len(ct.Download), 5))
+	fillStops(&t.UploadStops, def.UploadStops, min(len(ct.Upload), 5))
 	t.DownloadBorderStart = t.DownloadStops[0]
 	t.DownloadBorderEnd = t.DownloadStops[3]
 	t.UploadBorderStart = t.UploadStops[0]
@@ -138,6 +172,12 @@ func hexToRGBStrict(s string) ([3]uint8, error) {
 		return [3]uint8{}, fmt.Errorf("invalid hex: %s", s)
 	}
 	var c [3]uint8
-	_, err := fmt.Sscanf(s, "%02x%02x%02x", &c[0], &c[1], &c[2])
-	return c, err
+	for i := range c {
+		v, err := strconv.ParseUint(s[i*2:i*2+2], 16, 8)
+		if err != nil {
+			return [3]uint8{}, fmt.Errorf("invalid hex: %s", s)
+		}
+		c[i] = uint8(v)
+	}
+	return c, nil
 }

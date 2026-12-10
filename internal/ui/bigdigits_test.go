@@ -32,7 +32,7 @@ func TestSplitHeroNumber(t *testing.T) {
 }
 
 func TestSplitHeroNumberNeverExceedsFourChars(t *testing.T) {
-	// The hero number must never grow wider than the space budgeted for it.
+
 	for _, bps := range []float64{1, 9.9, 99.9, 999, 12_345, 987_654, 5.5e9} {
 		num, _ := splitHeroNumber(bps, false)
 		if len(num) > 4 {
@@ -41,9 +41,6 @@ func TestSplitHeroNumberNeverExceedsFourChars(t *testing.T) {
 	}
 }
 
-// TestSplitHeroNumberNoTrailingZeros is a regression test: 4 B/s formatted as
-// "4.00" and 10 B/s as "10.0", so the hero showed two extra 5x5 glyphs for
-// values needing one or two digits. The trailing-zero strip keeps those out.
 func TestSplitHeroNumberNoTrailingZeros(t *testing.T) {
 	cases := []struct {
 		bps  float64
@@ -70,7 +67,6 @@ func TestSplitHeroNumberNoTrailingZeros(t *testing.T) {
 	}
 }
 
-// A one-digit value must not occupy four glyph cells.
 func TestSplitHeroNumberGlyphWidthMatchesValue(t *testing.T) {
 	for _, bps := range []float64{0, 1, 4, 9, 40, 999} {
 		num, _ := splitHeroNumber(bps, false)
@@ -98,14 +94,14 @@ func TestRenderBigDigitsShape(t *testing.T) {
 	if len(rows) != digitSize {
 		t.Fatalf("expected %d rows, got %d", digitSize, len(rows))
 	}
-	// Every row of a digit is the same width (tabular).
+
 	w := len([]rune(rows[0]))
 	for i, r := range rows {
 		if len([]rune(r)) != w {
 			t.Errorf("row %d width = %d, want %d (tabular)", i, len([]rune(r)), w)
 		}
 	}
-	// '0' has a hole in the middle row: two filled columns, gap, two more.
+
 	if !strings.Contains(rows[2], "██ ██") {
 		t.Errorf("row 2 of '0' should have a centre hole, got %q", rows[2])
 	}
@@ -114,14 +110,14 @@ func TestRenderBigDigitsShape(t *testing.T) {
 func TestRenderBigDigitsAllGlyphs(t *testing.T) {
 	for d := '0'; d <= '9'; d++ {
 		rows := renderBigDigits(string(d))
-		// Every glyph must paint something on every row (no blank glyph).
+
 		for i, r := range rows {
 			if !strings.ContainsRune(r, '█') {
 				t.Errorf("digit %q row %d is empty: %q", d, i, r)
 			}
 		}
 	}
-	// '1' is the narrow one: only the right stroke is filled.
+
 	rows := renderBigDigits("1")
 	if strings.ContainsRune(rows[0], '█') && strings.HasPrefix(rows[0], "█") {
 		t.Errorf("digit '1' should not fill its left columns, got %q", rows[0])
@@ -130,11 +126,11 @@ func TestRenderBigDigitsAllGlyphs(t *testing.T) {
 
 func TestRenderBigDigitsDecimalPoint(t *testing.T) {
 	rows := renderBigDigits("2.41")
-	// The dot must not create a leading gap on the row above the baseline.
+
 	if strings.TrimSpace(rows[digitSize-2]) == "" {
 		t.Errorf("row above baseline should hold digit strokes, got %q", rows[digitSize-2])
 	}
-	// Baseline row contains the dot block and more content.
+
 	if !strings.Contains(rows[digitSize-1], "█") {
 		t.Errorf("baseline row missing blocks: %q", rows[digitSize-1])
 	}

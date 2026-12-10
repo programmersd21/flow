@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// Regression guard for the Windows-only golden failure: a golden file
-// delivered with CRLF endings must still compare equal to the generated frame,
-// while an unnormalized comparison must still detect the difference.
 func TestGoldenCompareHandlesCRLF(t *testing.T) {
 	m := goldenModel(80, 24)
 	frame := stripANSI(strings.Join(dashboardContentLines(m, ViewHero), "\n")) + "\n"
@@ -24,7 +21,6 @@ func TestGoldenCompareHandlesCRLF(t *testing.T) {
 	}
 }
 
-// Braille-cell drift within the tolerance must pass; beyond it must fail.
 func TestGoldenCompareBrailleTolerance(t *testing.T) {
 	m := goldenModel(80, 24)
 	frame := stripANSI(strings.Join(dashboardContentLines(m, ViewHero), "\n")) + "\n"

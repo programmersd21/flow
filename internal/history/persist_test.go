@@ -34,8 +34,7 @@ func TestSaveLoad(t *testing.T) {
 }
 
 func TestLoadMissing(t *testing.T) {
-	// FLOW_DATA points the stats file somewhere empty, so Load must report a
-	// missing file without touching the real one.
+
 	t.Setenv("FLOW_DATA", t.TempDir())
 
 	tracker := NewTracker()
@@ -86,14 +85,12 @@ func TestSaveLoadRoundTripUsesFlowData(t *testing.T) {
 	}
 }
 
-// Save is atomic (temp + rename) and leaves no temp file behind; Load must not
-// create the storage directory as a side effect of asking for the path.
 func TestSaveIsAtomicAndLoadDoesNotCreateStorage(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FLOW_DATA", dir)
 
 	tr := NewTracker()
-	_ = tr.Load() // missing file is not an error for the caller
+	_ = tr.Load()
 	if _, err := os.Stat(filepath.Join(dir, "flow")); !os.IsNotExist(err) {
 		t.Error("Load created the storage directory")
 	}
@@ -107,8 +104,6 @@ func TestSaveIsAtomicAndLoadDoesNotCreateStorage(t *testing.T) {
 	}
 }
 
-// A stats file from a previous calendar day must not present yesterday's
-// totals as today's when loaded.
 func TestLoadStaleDayResetsTotals(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FLOW_DATA", dir)
@@ -135,8 +130,6 @@ func TestLoadStaleDayResetsTotals(t *testing.T) {
 	}
 }
 
-// Per-interface totals round-trip, and the legacy aggregate fields are
-// written alongside so a v1.0.0 binary reading the file still sees totals.
 func TestSaveLoadPerInterfaceTotals(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FLOW_DATA", dir)
@@ -170,8 +163,6 @@ func TestSaveLoadPerInterfaceTotals(t *testing.T) {
 	}
 }
 
-// A v1.0.0 stats file (aggregate only) migrates into the legacy bucket
-// without discarding the totals.
 func TestLoadLegacyV100FilePreservesTotals(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FLOW_DATA", dir)

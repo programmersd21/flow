@@ -15,20 +15,12 @@ import (
 	"time"
 )
 
-// The CLI is flow's public interface, so it is tested by running the built
-// binary rather than by calling functions directly. Everything runs with
-// FLOW_CONFIG and FLOW_DATA pointed at temp dirs, so a test run can never
-// read or clobber the developer's real config or daily totals.
-
 var (
 	buildOnce sync.Once
 	binPath   string
 	buildErr  error
 )
 
-// skipNetworkTest skips CLI tests that need a real network interface. The Nix
-// sandbox exposes only loopback, so package.nix sets FLOW_SKIP_NETWORK_TESTS=1
-// and runs the rest of the suite there.
 func skipNetworkTest(t *testing.T) {
 	t.Helper()
 	if os.Getenv("FLOW_SKIP_NETWORK_TESTS") != "" {
@@ -36,7 +28,6 @@ func skipNetworkTest(t *testing.T) {
 	}
 }
 
-// buildBinary compiles flow once per test run.
 func buildBinary(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
@@ -67,9 +58,6 @@ type result struct {
 	exitCode int
 }
 
-// runCLI executes flow with the given args under an isolated environment.
-// args may contain the literal string "STREAM" to request a bounded read of a
-// long-running stream mode.
 func runCLI(t *testing.T, timeout time.Duration, args ...string) result {
 	t.Helper()
 	bin := buildBinary(t)
@@ -84,8 +72,6 @@ func runCLI(t *testing.T, timeout time.Duration, args ...string) result {
 		"NO_COLOR=1",
 		"HOME="+ctxDir,
 	)
-	// The test process has no TTY, so UI modes must take the documented
-	// non-interactive path rather than blocking on a terminal.
 
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout = &outBuf
@@ -105,7 +91,7 @@ func runCLI(t *testing.T, timeout time.Duration, args ...string) result {
 	case <-time.After(timeout):
 		_ = cmd.Process.Kill()
 		if waitErr := <-done; waitErr != nil {
-			exitCode = -1 // killed: expected for stream modes
+			exitCode = -1
 		}
 	}
 
@@ -136,7 +122,7 @@ func TestCLIVersion(t *testing.T) {
 	if got.exitCode != 0 {
 		t.Fatalf("exit = %d, stderr: %s", got.exitCode, got.stderr)
 	}
-	// Format is "flow <version>"; the version is injected at build time.
+
 	if !strings.HasPrefix(got.stdout, "flow ") {
 		t.Errorf("stdout = %q, want a line starting with \"flow \"", got.stdout)
 	}
@@ -150,7 +136,7 @@ func TestCLIHelp(t *testing.T) {
 	if got.exitCode == -1 {
 		t.Fatal("--help did not terminate")
 	}
-	// Go's flag package prints usage to stderr, including for -help.
+
 	usage := got.stdout + got.stderr
 	for _, want := range []string{
 		"-tiny", "-mini", "-compact", "-once", "-json", "-json-stream",
@@ -201,14 +187,11 @@ func TestCLITiny(t *testing.T) {
 
 func TestCLINonTTYDefaultsToTiny(t *testing.T) {
 	skipNetworkTest(t)
-	// No TTY and no output flag: must not block on the TUI.
+
 	got := runCLI(t, 20*time.Second)
 
 	if got.exitCode != 0 {
-		// A sandboxed runner may have no usable interface, in which case a
-		// clean non-zero exit with a diagnostic is the correct behaviour.
-		// Require that diagnostic to name the problem, so a crash or garbage
-		// output still fails rather than hiding behind the skip.
+
 		msg := strings.TrimSpace(got.stderr)
 		switch {
 		case msg == "":
@@ -240,7 +223,7 @@ func TestCLIBitsAffectsUnits(t *testing.T) {
 	if plain.exitCode != 0 || bits.exitCode != 0 {
 		t.Fatalf("exit codes: %d / %d", plain.exitCode, bits.exitCode)
 	}
-	// Bits multiplies the rate by 8, so at least one of the two must differ.
+
 	if strings.TrimSpace(plain.stdout) == strings.TrimSpace(bits.stdout) {
 		t.Skip("no traffic during the test; --bits effect not observable")
 	}
@@ -288,8 +271,7 @@ func TestCLIFormatInvalidTemplate(t *testing.T) {
 
 func TestCLIInvalidRefresh(t *testing.T) {
 	got := runCLI(t, 10*time.Second, "--refresh", "not-a-duration", "--once")
-	// Either a clean rejection or a clamp-and-warn is acceptable, but it must
-	// never report success silently.
+
 	if got.exitCode != 0 && !strings.Contains(got.stderr, "refresh") {
 		t.Errorf("bad --refresh should report a problem; exit=%d stderr=%q",
 			got.exitCode, got.stderr)
@@ -301,7 +283,7 @@ func TestCLIInvalidInterfaceIsActionable(t *testing.T) {
 	if got.exitCode == 0 {
 		t.Errorf("a missing interface should not exit 0; stdout=%q", got.stdout)
 	}
-	// The message should name the interface and ideally list what is available.
+
 	if !strings.Contains(got.stderr, "definitely-not-an-interface") {
 		t.Errorf("stderr should name the interface, got %q", got.stderr)
 	}
@@ -327,7 +309,7 @@ func TestCLIOnceJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(got.stdout), &doc); err != nil {
 		t.Fatalf("--once --json is not valid JSON: %v\n%s", err, got.stdout)
 	}
-	// Documented contract: these fields always exist with these types.
+
 	for _, k := range []string{
 		"status", "timestamp", "interface",
 		"download_bps", "upload_bps", "download_human", "upload_human",
@@ -351,8 +333,7 @@ func TestCLIOnceJSON(t *testing.T) {
 			t.Errorf("%s = %v, must not be negative", k, v)
 		}
 	}
-	// The correctly-named byte-rate fields are aliases of the legacy
-	// *_bps fields (which carry bytes/sec) and must agree exactly.
+
 	if doc["download_bytes_per_second"] != doc["download_bps"] {
 		t.Errorf("download_bytes_per_second = %v, want == download_bps %v",
 			doc["download_bytes_per_second"], doc["download_bps"])
@@ -374,7 +355,7 @@ func TestCLIOnceJSON(t *testing.T) {
 	if iface == "" {
 		t.Error("interface should name the interface that was sampled")
 	}
-	// Peaks must cover the current sample, never fall below it.
+
 	if p, d := doc["peak_down_bps"].(float64), doc["download_bps"].(float64); p < d {
 		t.Errorf("peak_down_bps %v < download_bps %v", p, d)
 	}
@@ -393,7 +374,7 @@ func TestCLIBitsJSONUnits(t *testing.T) {
 	if err := json.Unmarshal([]byte(got.stdout), &doc); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
-	// With --bits the human string must use a bits unit.
+
 	human, _ := doc["download_human"].(string)
 	if !strings.Contains(human, "b/s") {
 		t.Errorf("with --bits, download_human = %q, want a bits unit", human)
@@ -425,7 +406,6 @@ func TestCLIJSONStreamRepeatsValidRecords(t *testing.T) {
 	}
 }
 
-// The stream schema is the same schema as --once --json, per docs/json.md.
 func TestCLIJSONStreamSchemaMatchesOnceJSON(t *testing.T) {
 	skipNetworkTest(t)
 	once := runCLI(t, 20*time.Second, "--once", "--json")
@@ -479,7 +459,6 @@ func TestCLIJSONStreamSchemaMatchesOnceJSON(t *testing.T) {
 	}
 }
 
-// One JSON object per line; no human-readable noise mixed in.
 func TestCLIJSONStreamLinesAreClean(t *testing.T) {
 	skipNetworkTest(t)
 	got := runCLI(t, 1500*time.Millisecond, "--json-stream", "--refresh", "100ms")
@@ -515,7 +494,7 @@ func TestCLIViewAndThemeAndWindowAccepted(t *testing.T) {
 
 func TestCLIInvalidThemeIsClean(t *testing.T) {
 	got := runCLI(t, 20*time.Second, "--theme", "definitely-not-a-theme", "--once")
-	// A UI-mode theme flag should not crash the process.
+
 	if got.exitCode == -1 {
 		t.Fatal("process hung with an unknown theme")
 	}

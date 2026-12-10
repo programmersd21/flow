@@ -186,6 +186,10 @@ fuzz:
 	go test ./internal/ui -run '^$$' -fuzz FuzzSplitHeroNumber -fuzztime 15s
 	go test ./internal/ui -run '^$$' -fuzz FuzzFormatBytes -fuzztime 15s
 	go test ./internal/ui -run '^$$' -fuzz FuzzTruncate -fuzztime 15s
+	go test ./internal/render -run '^$$' -fuzz FuzzCanvasOps -fuzztime 15s
+	go test ./internal/render -run '^$$' -fuzz FuzzWaveformGlyphs -fuzztime 15s
+	go test ./internal/theme -run '^$$' -fuzz FuzzHexToRGBStrict -fuzztime 15s
+	go test ./internal/theme -run '^$$' -fuzz FuzzValidThemeName -fuzztime 15s
 
 ## bench: run the benchmarks (compare with -count=6 and benchstat)
 bench:

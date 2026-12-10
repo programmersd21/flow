@@ -5,8 +5,7 @@ import (
 	"runtime"
 )
 
-// openURL opens the specified URL in the user's default web browser cross-platform.
-func openURL(url string) {
+func openURL(url string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
@@ -16,5 +15,9 @@ func openURL(url string) {
 	default:
 		cmd = exec.Command("xdg-open", url)
 	}
-	_ = cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
 }

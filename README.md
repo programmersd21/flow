@@ -58,7 +58,9 @@ download above a center axis, upload below it. Big numbers show the current
 rate, peaks, and the day's totals. Latency, processes by connection count, and your
 open ports are one keypress away.
 
-Most network monitors answer "how much traffic?" flow is interested in the
+Most network monitors answer "how much traffic?"
+
+flow is interested in the
 shape of the traffic. A flat line, a sawtooth of retransmits, a burst that
 arrives every minute: you can see those at a glance, which makes flow handy
 when something on your network feels off and you want to watch it happen
@@ -91,19 +93,19 @@ built-in themes live, or drop a custom TOML theme into your config directory
 
 ### Inside the TUI
 
-**settings menu (`o`)** — every toggle saved to your config as you go:
+**settings menu (`o`):** every toggle saved to your config as you go:
 
 <p align="center">
-  <img src="assets/settings.png" alt="flow settings menu with big-digit shading, waveform shading, live edge, burst ripple, gridlines, reduced motion, bits/bytes, and ping toggles" width="640">
+  <img src="assets/settings.png" alt="flow settings menu with big-digit shading, waveform shading, gridlines, reduced motion, bits/bytes, and ping toggles" width="640">
 </p>
 
-**theme picker (`t`)** — live preview as you move, `enter` applies:
+**theme picker (`t`):** live preview as you move, `enter` applies:
 
 <p align="center">
-  <img src="assets/themes.png" alt="flow theme picker listing all 18 built-in themes with download and upload color swatches" width="640">
+  <img src="assets/themes.png" alt="flow theme picker listing all 21 built-in themes with download and upload color swatches" width="640">
 </p>
 
-**open ports (`l`)** — listening TCP and bound UDP, here filtered to port 5353:
+**open ports (`l`):** listening TCP and bound/connected UDP, here filtered to port 5353:
 
 <p align="center">
   <img src="assets/ports.png" alt="flow open ports overlay filtered to port 5353 showing protocol, address, state, scope, and owning process" width="640">
@@ -143,8 +145,9 @@ built-in themes live, or drop a custom TOML theme into your config directory
   process on its platforms, so this ranks socket activity, not traffic.
   Listening sockets belong to the ports view (`l`) and don't count here.
   `r` reloads; failures are reported instead of failing silently.
-- `l` lists open ports: listening TCP and bound UDP sockets on IPv4 and
-  IPv6, with binding scope, process name, and PID when the OS permits.
+- `l` lists open ports: listening TCP sockets and bound or connected UDP
+  sockets on IPv4 and IPv6, with binding scope, process name, and PID when
+  the OS permits.
   Supports `/` text filtering (whitespace-separated terms are ANDed),
   `s` to cycle sort order (port, process, protocol), and auto-refresh
   every 5 seconds.
@@ -172,9 +175,9 @@ built-in themes live, or drop a custom TOML theme into your config directory
 
 ### Customization
 
-- 18 built-in themes plus custom TOML themes, previewed live with `t`.
+- 21 built-in themes plus custom TOML themes, previewed live with `t`.
 - Settings menu (`o`): big-digit shading, waveform shading, live edge,
-  burst ripple, gridlines, reduced motion, bits/bytes, and ping. Changes
+  gridlines, reduced motion, bits/bytes, and ping. Changes
   save to your config immediately.
 - Bits or bytes display (`b`), unit scale cycling (`c`), display filter
   (`d`: both, download only, upload only), pause (`p`), and clean-screenshot
@@ -333,6 +336,11 @@ Overlays (each keeps keyboard focus until closed with `esc` or `q`):
 On narrow or short terminals flow steps down to smaller layouts (and
 finally to tiny) instead of overflowing.
 
+<p align="center">
+  <img src="assets/compact.png" alt="flow compact view with dense numeric rates, trends, and peaks" width="460">
+  <img src="assets/mini.png" alt="flow mini view with waveform and one-line rates" width="460">
+</p>
+
 ## Keyboard shortcuts
 
 The essentials. The [complete key reference](docs/keys.md) is authoritative
@@ -347,6 +355,10 @@ for context-dependent behavior.
 | `o` | settings menu |
 | `t` | theme picker |
 | `i` / `I` | cycle interface / interface details |
+
+<p align="center">
+  <img src="assets/help.png" alt="flow help overlay listing keyboard shortcuts" width="640">
+</p>
 | `n` / `l` | processes by connections / open ports |
 | `p` | pause or resume sampling |
 | `r` | reset peaks and totals (press twice, dashboard only); reload (inside processes, interface, and ports overlays) |
@@ -375,13 +387,13 @@ package). `flow --help` prints this list.
 | `--theme <name>` | override the configured theme for this run |
 | `--bits` | display bits/sec instead of bytes/sec |
 | `--no-color` | disable ANSI color |
-| `--no-anim` | reduced motion: no launch animation, pulses, or ripple |
+| `--no-anim` | reduced motion: no launch animation or pulses |
 | `--ping <host>` | enable latency probes for this host |
 | `--once` | print one plain-text sample, then exit |
 | `--json` | print one JSON sample, then exit |
 | `--json-stream` | print one JSON object per line until interrupted |
 | `--format <template>` | render a custom template per sample |
-| `--width <int>` | fixed output width in terminal cells (with `--format`) |
+| `--width <int>` | fixed output width in terminal cells (with `--format`/`--tiny`) |
 | `--reset-history` | delete persisted daily totals, then exit |
 | `--version` | print version and exit |
 
@@ -419,6 +431,8 @@ available interfaces:
   "interface": "wlan0",
   "download_bps": 2410000,
   "upload_bps": 195000,
+  "download_bytes_per_second": 2410000,
+  "upload_bytes_per_second": 195000,
   "download_human": "2.3 MB/s",
   "upload_human": "190 KB/s",
   "peak_down_bps": 2410000,
@@ -429,7 +443,9 @@ available interfaces:
 
 Fields: `status` (always `"ok"` on success), `timestamp` (RFC 3339Nano,
 UTC), `interface`, `download_bps` / `upload_bps` (always bytes per second,
-even with `--bits`; only the `*_human` strings switch units), `download_human`
+even with `--bits`; only the `*_human` strings switch units),
+`download_bytes_per_second` / `upload_bytes_per_second` (identical values,
+preferred names), `download_human`
 / `upload_human`, `peak_down_bps` / `peak_up_bps` (highest rates since this
 process started), `unit_display`. Full contract: [docs/json.md](docs/json.md).
 
@@ -448,7 +464,8 @@ previews live; `enter` applies and saves, `esc` reverts. Older configs with
 `theme = "default"` still work and select `atelier`.
 
 Custom themes are TOML files in the `themes/` subdirectory of your config
-directory. They take effect on the next restart:
+directory. They are reloaded every time the picker opens, so a theme added
+or edited while flow runs appears without a restart:
 
 ```toml
 name = "midnight"
@@ -535,8 +552,9 @@ flow is designed to be cheap to leave running:
   default). Display smoothing and cumulative accounting do no
   per-sample allocation in the hot path beyond the ring snapshots the
   renderers consume.
-- Process and port enumeration only runs while those overlays are open
-  (ports auto-refresh every 5s; processes on open and on `r`).
+- Port enumeration runs only while the ports overlay is open (auto-refresh
+  every 5s). Process enumeration runs once at startup for the hero
+  "top talker" stat, on opening the processes overlay, and on `r` there.
 - Latency probes only run when enabled, one connect per 5 seconds.
 
 Measured locally (hero view at 118x38, idle `wlan0`, default 100ms
@@ -578,7 +596,7 @@ longer versions with diagnostic commands.
 | No colors | `NO_COLOR` is set, `--no-color` was passed, or `TERM=dumb`. flow also keys off `COLORTERM` and `TERM` containing `256color`. |
 | Text renders as blocks or `?` glyphs | Your terminal font lacks braille. Set `glyphs = "blocks"` or `"ascii"` in `[ui]`, or `FLOW_GLYPHS=ascii`. |
 | `flow: config: ...` warnings on stderr | Unknown or out-of-range keys were clamped to defaults. The message names the offending key; fix or remove it. |
-| Custom theme missing from the picker | TOML files load at startup: restart flow after adding one. Check the file has a `name` and valid `#rrggbb` stops. |
+| Custom theme missing from the picker | flow re-reads the themes directory each time the picker opens. Check the file has a `name` (no control characters) and valid `#rrggbb` stops. |
 | `flow: template error: ...` (exit 2) | Bad `--format` template. It is compiled before sampling; fix the syntax or function name. |
 | Daily totals look wrong after a crash | Totals save on quit and on theme/settings changes. `flow --reset-history` clears them. |
 

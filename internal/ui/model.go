@@ -7,13 +7,11 @@ import (
 	"math"
 	"net"
 	"os"
-	"sort"
 	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	"github.com/programmersd21/flow/internal/animate"
 	"github.com/programmersd21/flow/internal/collector"
@@ -29,20 +27,18 @@ import (
 
 type tickMsg struct{}
 
-// sampleMsg carries a generation so a sample still in flight from a sampler
-// that has since been replaced cannot update the new sampler's state.
 type sampleMsg struct {
 	sampler.Sample
 	gen uint64
 }
 
-// sampleRestartMsg unblocks a wait on a sampler that has been replaced. The
-// handler re-arms exactly one wait for the current generation.
 type sampleRestartMsg struct{ gen uint64 }
 
 type processesMsg struct {
-	list []processes.Info
-	err  error
+	list    []processes.Info
+	partial bool
+	gen     uint64
+	err     error
 }
 
 type portsLoadedMsg struct {
@@ -59,6 +55,8 @@ type pingMsg struct {
 	latency time.Duration
 	ok      bool
 	timeout bool
+
+	gen uint64
 }
 
 type ifaceDetailMsg struct {
@@ -69,14 +67,12 @@ type ifaceDetailMsg struct {
 
 type ifaceListMsg struct {
 	all []string
+	gen uint64
 	err error
 }
 
-// appVersion is set from the main package via SetVersion so the UI can
-// surface it in the title. Defaults to "dev" for local builds.
 var appVersion = "dev"
 
-// SetVersion records the build version for display inside the UI.
 func SetVersion(v string) {
 	if v != "" {
 		appVersion = v
@@ -94,10 +90,8 @@ const (
 const (
 	slopeWindow         = 6
 	resetConfirmTimeout = 2 * time.Second
-	crossfadeSeconds    = 0.18
 )
 
-// timeWindows are the graph time windows in seconds, cycled by the w key.
 var timeWindows = []int{60, 300, 900, 3600, 86400}
 
 type ViewMode int
@@ -118,35 +112,25 @@ const (
 	UnitGB
 )
 
-// rateState is the pipeline that turns raw samples into what the screen shows:
-// the sampled value, its spring animation, a decaying ceiling for scaling, and
-// the short-lived pulses used for emphasis. Keeping it together makes the value
-// pipeline legible in one place.
 type rateState struct {
-	// disp is the latest sampled rate.
 	dispDown, dispUp float64
-	// anim is the spring-animated value actually rendered.
+
 	animDown, animUp float64
-	// spring velocity, carried between ticks.
+
 	velDown, velUp float64
-	// rollingMax decays so the graph ceiling follows recent peaks rather than
-	// a single spike seen hours ago.
+
 	rollingMaxDown, rollingMaxUp float64
-	// ceilDown/ceilUp are the stabilized display ceilings: they jump up
-	// immediately when graphScale asks for more headroom, but fall slowly
-	// toward it, so the visible history does not rescale every frame.
+
 	ceilDown, ceilUp float64
-	// pulses decay after a peak and are used for emphasis.
+
 	samplePulse, downPulse, upPulse float64
-	// lastSample is when the newest sample arrived, for scroll and staleness.
+
 	lastSample  time.Time
 	pingLatency time.Duration
 	pingFailed  bool
 	pingTimeout bool
 }
 
-// overlayState is whatever is drawn on top of the dashboard. It answers exactly
-// one question — what does the user see right now — and nothing else.
 type overlayState struct {
 	help           bool
 	helpScroll     int
@@ -178,7 +162,6 @@ type overlayState struct {
 	toastAt        time.Time
 }
 
-// ifaceState tracks which interface is being displayed and what else exists.
 type ifaceState struct {
 	all  []string
 	idx  int
@@ -196,10 +179,6 @@ func newIfaceState(all []string, name string) ifaceState {
 	return ifaceState{all: all, idx: idx, name: name}
 }
 
-// setList replaces the known interface list, preserving the current selection
-// when it still exists. When the selected interface vanished (hot-unplug), idx
-// becomes -1 so the next cycle starts at the first available interface instead
-// of skipping it.
 func (s *ifaceState) setList(all []string) {
 	if len(all) == 0 {
 		return
@@ -214,9 +193,6 @@ func (s *ifaceState) setList(all []string) {
 	}
 }
 
-// setCurrent records the interface the sampler actually measured. "auto"
-// resolves to a concrete name on the first sample; keep the cycle index in
-// step with it so pressing i never skips the current interface.
 func (s *ifaceState) setCurrent(name string) {
 	s.name = name
 	s.idx = -1
@@ -228,29 +204,17 @@ func (s *ifaceState) setCurrent(name string) {
 	}
 }
 
-// Model is the dashboard state and the single owner of UI state. It receives
-// samples and key presses from Bubble Tea and renders a view; it owns no
-// sampling of its own — the sampler goroutine owns cadence and the collector
-// owns OS access.
 type Model struct {
 	keys KeyMap
 	cfg  config.Config
-	// baseCfg is the config as loaded from disk, before any CLI-flag
-	// overrides. Saves merge only user-changed settings (theme, settings
-	// toggles) onto it, so a one-off `--interface eth1 --bits` run cannot
-	// leak those overrides into the user's file when an unrelated setting
-	// is saved later.
+
 	baseCfg config.Config
 
-	// sampling: the sampler goroutine produces into smp.Out.
 	smp         *sampler.Sampler
 	samplerCtx  context.CancelFunc
 	samplerDone chan struct{}
 	samplerGen  uint64
 
-	// last totals are the cumulative counters from the last sample applied
-	// to the tracker. They are deliberately not advanced while paused, so
-	// traffic measured during a pause is accounted for on resume.
 	lastDownTotal uint64
 	lastUpTotal   uint64
 
@@ -260,9 +224,7 @@ type Model struct {
 
 	downHist *history.Ring
 	upHist   *history.Ring
-	// Slow rings hold one sample per second (cap slowHistCap ≈ 25h) so the
-	// 24h window shows a full day at coarse resolution. The fine rings above
-	// cover windows up to 1h at full refresh resolution.
+
 	downHistSlow   *history.Ring
 	upHistSlow     *history.Ring
 	lastSlowPush   time.Time
@@ -285,7 +247,18 @@ type Model struct {
 	err            error
 	pingIdx        int
 
-	// graph presentation
+	pingGen uint64
+
+	pingDisabled bool
+	procGen      uint64
+	ifaceGen     uint64
+
+	procLoading bool
+	procPartial bool
+
+	initialCfg config.Config
+	themeDirty bool
+
 	windowSecs  int
 	windowIdx   int
 	scaleMode   int
@@ -296,18 +269,10 @@ type Model struct {
 	colorCap    render.ColorCap
 	launchStart time.Time
 	launchDone  bool
-	themeFadeAt time.Time
-	themeFading bool
 
-	// rippleDownAt and rippleUpAt mark the last burst on each direction.
-	rippleDownAt, rippleUpAt time.Time
-	// nowOverride fixes the clock in tests so frames are deterministic.
 	nowOverride time.Time
 }
 
-// slowHistCap is the slow rings' capacity in 1s samples: 90000s ≈ 25h, so
-// the 24h window is always fully backed while memory stays bounded
-// (~1.4 MB for both rings).
 const slowHistCap = 90000
 
 func New(
@@ -322,12 +287,13 @@ func New(
 	if histCap < 60 {
 		histCap = 60
 	}
-	// The fine ring holds the longest full-resolution window (1h = 36000
-	// samples at 100ms refresh, ~576 KB for two rings). Windows beyond 1h
-	// are served by the 1s-cadence slow rings (see slowHistCap), so the 24h
-	// option always has a full day of data behind it.
+
 	if histCap < 36000 {
 		histCap = 36000
+	}
+
+	if histCap > 1<<20 {
+		histCap = 1 << 20
 	}
 
 	var unitMode UnitMode
@@ -359,6 +325,7 @@ func New(
 		colorCap:        colorCap,
 		cfg:             cfg,
 		baseCfg:         cfg,
+		initialCfg:      cfg,
 		smp:             smp,
 		samplerCtx:      cancelFn,
 		samplerDone:     make(chan struct{}),
@@ -384,10 +351,9 @@ func New(
 }
 
 func (m Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{waitForSample(m.smp.Out, m.samplerDone, m.samplerGen), tick(), refreshProcesses(), refreshInterfaces()}
+	cmds := []tea.Cmd{waitForSample(m.smp.Out, m.samplerDone, m.samplerGen), tick(), m.refreshProcesses(), m.refreshInterfaces()}
 	if m.pingTarget() != "" {
-		// quickPing's result re-arms pingTick. Scheduling both here would start
-		// two recurring chains and double the probe rate.
+
 		cmds = append(cmds, m.quickPing())
 	}
 	return tea.Batch(cmds...)
@@ -398,19 +364,22 @@ func (m Model) quickPing() tea.Cmd {
 	if target == "" {
 		return nil
 	}
+	gen := m.pingGen
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		latency, err := ping.MeasureContext(ctx, target, 2*time.Second)
 		if err != nil {
-			return pingMsg{ok: false, timeout: isTimeoutErr(err)}
+			return pingMsg{ok: false, timeout: isTimeoutErr(err), gen: gen}
 		}
-		return pingMsg{latency: latency, ok: true}
+		return pingMsg{latency: latency, ok: true, gen: gen}
 	}
 }
 
-// pingTarget returns the first explicitly enabled latency target.
 func (m Model) pingTarget() string {
+	if m.pingDisabled {
+		return ""
+	}
 	targets := m.cfg.LatencyTargets()
 	if len(targets) == 0 {
 		return ""
@@ -418,9 +387,10 @@ func (m Model) pingTarget() string {
 	return targets[0]
 }
 
-// probeTarget rotates through the configured targets so every one is
-// probed in turn; with a single target it always returns that target.
 func (m Model) probeTarget() string {
+	if m.pingDisabled {
+		return ""
+	}
 	targets := m.cfg.LatencyTargets()
 	if len(targets) == 0 {
 		return ""
@@ -445,22 +415,31 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		m.clampScrolls()
 		return m, nil
 
 	case tickMsg:
-		m.rates.samplePulse = math.Max(0, m.rates.samplePulse-0.15)
-		m.rates.downPulse = math.Max(0, m.rates.downPulse-0.1)
-		m.rates.upPulse = math.Max(0, m.rates.upPulse-0.1)
-		m.rates.animDown = snapIfClose(animate.Spring(m.rates.animDown, m.rates.dispDown, &m.rates.velDown, 0.13), m.rates.dispDown, &m.rates.velDown)
-		m.rates.animUp = snapIfClose(animate.Spring(m.rates.animUp, m.rates.dispUp, &m.rates.velUp, 0.13), m.rates.dispUp, &m.rates.velUp)
+		if m.noAnim {
+
+			m.rates.samplePulse = 0
+			m.rates.downPulse = 0
+			m.rates.upPulse = 0
+			m.rates.animDown = m.rates.dispDown
+			m.rates.animUp = m.rates.dispUp
+			m.rates.velDown = 0
+			m.rates.velUp = 0
+		} else {
+			m.rates.samplePulse = math.Max(0, m.rates.samplePulse-0.15)
+			m.rates.downPulse = math.Max(0, m.rates.downPulse-0.1)
+			m.rates.upPulse = math.Max(0, m.rates.upPulse-0.1)
+			m.rates.animDown = snapIfClose(animate.Spring(m.rates.animDown, m.rates.dispDown, &m.rates.velDown, 0.13), m.rates.dispDown, &m.rates.velDown)
+			m.rates.animUp = snapIfClose(animate.Spring(m.rates.animUp, m.rates.dispUp, &m.rates.velUp, 0.13), m.rates.dispUp, &m.rates.velUp)
+		}
 		if m.resetConfirm && time.Since(m.resetConfirmAt) > resetConfirmTimeout {
 			m.resetConfirm = false
 		}
 		if !m.launchDone && time.Since(m.launchStart) > 700*time.Millisecond {
 			m.launchDone = true
-		}
-		if m.themeFading && time.Since(m.themeFadeAt) > 180*time.Millisecond {
-			m.themeFading = false
 		}
 		if m.over.toast != "" && time.Since(m.over.toastAt) > 1500*time.Millisecond {
 			m.over.toast = ""
@@ -469,17 +448,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case ifaceDetailMsg:
 		if msg.name != "" && msg.name != m.iface.name {
-			// "auto" resolves to a concrete name once sampling starts. If the
-			// user opened details during that window, retry for the resolved
-			// interface instead of leaving the loading state forever.
+
 			if m.over.iface && m.iface.name != "" && m.iface.name != "auto" {
 				return m, refreshIfaceDetails(m.iface.name)
 			}
 			return m, nil
 		}
 		if msg.err != nil {
-			// Close cleanly instead of leaving a loading-state overlay, but
-			// tell the user why. Pressing I retries for the current interface.
+
 			m.over.iface = false
 			m.over.ifaceDetail = nil
 			m.over.toast = ifaceDetailToast(msg.name, msg.err)
@@ -490,14 +466,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case ifaceListMsg:
+		if msg.gen != m.ifaceGen {
+			return m, nil
+		}
 		if msg.err == nil {
 			m.iface.setList(msg.all)
 		}
 		return m, nil
 
 	case processesMsg:
+		if msg.gen != m.procGen {
+			return m, nil
+		}
+		m.procLoading = false
 		m.over.procErr = msg.err
-		if msg.err == nil {
+		m.procPartial = msg.partial
+		if msg.err == nil || len(msg.list) > 0 {
 			m.procs = msg.list
 		}
 		return m, nil
@@ -509,7 +493,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.over.portsInFlight = false
 		m.over.portsLoading = false
 		m.over.portsErr = msg.err
-		if msg.err == nil {
+		if msg.err == nil || len(msg.result.Entries) > 0 {
+
 			m.over.portsResult = msg.result
 			m.over.portsUpdatedAt = time.Now()
 		}
@@ -527,12 +512,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case sampleRestartMsg:
-		// The pending wait unblocked because the sampler was replaced.
-		// Re-arm on the current generation: initiators (refresh keys,
-		// interface switch) deliberately return no wait of their own.
+
 		return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
 
 	case pingMsg:
+		if msg.gen != m.pingGen || m.probeTarget() == "" {
+
+			return m, nil
+		}
 		m.rates.pingLatency = msg.latency
 		m.rates.pingFailed = !msg.ok
 		m.rates.pingTimeout = msg.timeout
@@ -541,9 +528,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case sampleMsg:
 		if msg.gen != m.samplerGen {
-			// A wait on a replaced sampler's channel finished after a refresh
-			// or interface change. Drop it so old state cannot leak into the
-			// new sampler, then re-arm the current generation.
+
 			return m, waitForSample(m.smp.Out, m.samplerDone, m.samplerGen)
 		}
 		if msg.Err != nil {
@@ -554,42 +539,29 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.err = nil
 
-		// Pausing freezes the display, not the accounting: cumulative totals
-		// let the first sample after a pause cover every byte sampled while
-		// paused, including samples dropped while the UI was busy.
+		msg.DownBps = finiteOr0(msg.DownBps)
+		msg.UpBps = finiteOr0(msg.UpBps)
+
 		downBytes := cumulativeDelta(msg.DownTotal, m.lastDownTotal)
 		upBytes := cumulativeDelta(msg.UpTotal, m.lastUpTotal)
 		m.lastDownTotal = msg.DownTotal
 		m.lastUpTotal = msg.UpTotal
-		// Compare against the peaks before recording, so a new peak can
-		// pulse. No "> 0" guard: after `r` resets the peaks to zero, the
-		// first sample is a genuine new peak and must register as one.
+
 		newDownPeak := msg.DownBps > m.tracker.PeakDown
 		newUpPeak := msg.UpBps > m.tracker.PeakUp
 		m.tracker.RecordBytesFor(msg.Interface, msg.DownBps, msg.UpBps, downBytes, upBytes)
 
 		if !m.paused {
-			m.rates.samplePulse = 1.0
-			m.rates.lastSample = time.Now()
-			if newDownPeak {
-				m.rates.downPulse = 1.0
-			}
-			if newUpPeak {
-				m.rates.upPulse = 1.0
-			}
-
-			// Burst detection: sample > 3x trailing median and above 50 KB/s floor.
 			if !m.noAnim {
-				const burstFloor = 50 * 1000
-				if msg.DownBps > burstFloor && msg.DownBps > 3*trailingMedian(m.downHist) &&
-					time.Since(m.rippleDownAt) > 500*time.Millisecond {
-					m.rippleDownAt = time.Now()
+				m.rates.samplePulse = 1.0
+				if newDownPeak {
+					m.rates.downPulse = 1.0
 				}
-				if msg.UpBps > burstFloor && msg.UpBps > 3*trailingMedian(m.upHist) &&
-					time.Since(m.rippleUpAt) > 500*time.Millisecond {
-					m.rippleUpAt = time.Now()
+				if newUpPeak {
+					m.rates.upPulse = 1.0
 				}
 			}
+			m.rates.lastSample = time.Now()
 
 			m.rates.dispDown = msg.DownBps
 			m.rates.dispUp = msg.UpBps
@@ -611,21 +583,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// isSpaceKey reports a spacebar press. Bubble Tea v2 stringifies the
-// spacebar by its keystroke name ("space"), not by its text (" "), so the
-// old msg.String() == " " checks stopped matching after the v2 migration
-// and silently broke the settings toggle and help scrolling. Match the
-// key code instead, which is stable across versions.
 func isSpaceKey(msg tea.KeyMsg) bool {
 	return msg.Key().Code == tea.KeySpace
 }
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	// Ctrl+C remains a reliable application-level quit from every overlay.
+
 	if msg.String() == "ctrl+c" {
-		if m.samplerCtx != nil {
-			m.samplerCtx()
-		}
+		m.shutdownSampler()
 		if m.tracker != nil && m.cfg.HistoryEnabled() {
 			_ = m.tracker.Save()
 		}
@@ -651,7 +616,6 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	// Any key skips the launch animation.
 	if !m.launchDone {
 		m.launchDone = true
 	}
@@ -676,15 +640,12 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			themes := theme.ListThemes()
 			selectedTheme := themes[m.over.themeIndex].Name
 			m.cfg.Theme = selectedTheme
+			m.themeDirty = true
 			if err := config.Save(m.saveConfig()); err != nil {
 				m.over.toast = "theme not saved: " + err.Error()
 				m.over.toastAt = time.Now()
 			}
 			m.over.themes = false
-			if !m.noAnim && selectedTheme != m.over.themeBefore {
-				m.themeFading = true
-				m.themeFadeAt = time.Now()
-			}
 			return m, nil
 		}
 		return m, nil
@@ -693,6 +654,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.over.help {
 		if isSpaceKey(msg) {
 			m.over.helpScroll += 5
+			m.clampScrolls()
 			return m, nil
 		}
 		switch msg.String() {
@@ -707,6 +669,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "down", "j":
 			m.over.helpScroll++
+			m.clampScrolls()
 			return m, nil
 		case "pgup":
 			m.over.helpScroll -= 5
@@ -716,16 +679,16 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "pgdown":
 			m.over.helpScroll += 5
+			m.clampScrolls()
 			return m, nil
 		case "home":
 			m.over.helpScroll = 0
 			return m, nil
 		case "end":
-			m.over.helpScroll = 1 << 30 // clamped in render
+			m.over.helpScroll = helpMaxStart(m)
 			return m, nil
 		}
-		// Swallow all other keys so view-mode / quit / etc. don't fire
-		// behind the overlay. Esc/?/q above are the way out.
+
 		return m, nil
 	}
 
@@ -775,14 +738,12 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case key.Matches(msg, m.keys.ScrollDown):
 			m.over.portsScroll++
+			m.clampScrolls()
 			return m, nil
 		}
 		return m, nil
 	}
 
-	// Modal views own keyboard focus. Only their close keys work until the
-	// user returns to the dashboard; other shortcuts must not mutate state
-	// behind an overlay.
 	if m.over.processes || m.over.iface {
 		switch {
 		case msg.String() == "esc", msg.String() == "q":
@@ -802,10 +763,13 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			} else {
 				m.over.ifaceScroll++
 			}
+			m.clampScrolls()
 			return m, nil
 		case m.over.processes && msg.String() == "r":
 			m.over.procErr = nil
-			return m, refreshProcesses()
+			m.procGen++
+			m.procLoading = true
+			return m, m.refreshProcesses()
 		case m.over.iface && msg.String() == "r":
 			return m, refreshIfaceDetails(m.iface.name)
 		default:
@@ -822,17 +786,14 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	switch {
 	case key.Matches(msg, m.keys.Quit):
-		if m.samplerCtx != nil {
-			m.samplerCtx()
-		}
+		m.shutdownSampler()
 		if m.tracker != nil && m.cfg.HistoryEnabled() {
 			_ = m.tracker.Save()
 		}
 		return m, tea.Quit
 
 	case key.Matches(msg, m.keys.Help):
-		// The help block above owns '?' while help is open (it closes
-		// there), so reaching this case means help is closed.
+
 		m.over.help = true
 		m.over.helpScroll = 0
 
@@ -855,7 +816,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.over.processes = true
 		m.over.procScroll = 0
 		m.over.procErr = nil
-		return m, refreshProcesses()
+		m.procGen++
+		m.procLoading = true
+		return m, m.refreshProcesses()
 
 	case key.Matches(msg, m.keys.OpenPorts):
 		m.over.ports = true
@@ -872,7 +835,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case key.Matches(msg, m.keys.Reset):
 		if m.over.toast != "" && time.Since(m.over.toastAt) > resetConfirmTimeout {
-			// a stale toast must not mask the two-press flow
+
 			m.over.toast = ""
 		}
 		if m.resetConfirm {
@@ -909,13 +872,15 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.over.iface = true
 		m.over.ifaceScroll = 0
 		m.over.ifaceDetail = nil
-		return m, tea.Batch(refreshIfaceDetails(m.iface.name), refreshInterfaces())
+		m.ifaceGen++
+		return m, tea.Batch(refreshIfaceDetails(m.iface.name), m.refreshInterfaces())
 
 	case key.Matches(msg, m.keys.Interface):
 		m.over.ifaceDetail = nil
 		if len(m.iface.all) <= 1 {
 			m.over.iface = true
-			return m, tea.Batch(refreshIfaceDetails(m.iface.name), refreshInterfaces())
+			m.ifaceGen++
+			return m, tea.Batch(refreshIfaceDetails(m.iface.name), m.refreshInterfaces())
 		}
 		m.iface.idx = (m.iface.idx + 1) % len(m.iface.all)
 		newIface := m.iface.all[m.iface.idx]
@@ -932,7 +897,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.upHistSlow = history.New(slowHistCap)
 		m.lastSlowPush = time.Time{}
 		m.restartSampler(newIface)
-		return m, refreshInterfaces()
+		m.ifaceGen++
+		return m, m.refreshInterfaces()
 
 	case key.Matches(msg, m.keys.Bits):
 		m.bitsMode = !m.bitsMode
@@ -965,9 +931,6 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.over.toast = "gridlines: " + onOff(m.showGrid)
 		m.over.toastAt = time.Now()
 
-	// The String() alternatives are load-bearing: key.Matches does not match
-	// a bare '+' or '-' rune against these bindings (the '+' key is also the
-	// modifier separator in binding syntax).
 	case key.Matches(msg, m.keys.Faster), msg.String() == "+", msg.String() == "=", msg.String() == "kp+":
 		m.adjustRefreshInterval(true)
 		return m, nil
@@ -989,16 +952,16 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case key.Matches(msg, m.keys.Repo):
-		openURL("https://github.com/programmersd21/flow")
+		m.openLink("https://github.com/programmersd21/flow")
 
 	case key.Matches(msg, m.keys.Issues):
-		openURL("https://github.com/programmersd21/flow/issues")
+		m.openLink("https://github.com/programmersd21/flow/issues")
 
 	case key.Matches(msg, m.keys.Discussions):
-		openURL("https://github.com/programmersd21/flow/discussions")
+		m.openLink("https://github.com/programmersd21/flow/discussions")
 
 	case key.Matches(msg, m.keys.Donate):
-		openURL("https://github.com/sponsors/programmersd21")
+		m.openLink("https://github.com/sponsors/programmersd21")
 
 	default:
 	}
@@ -1006,9 +969,6 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// nextDisplayMode cycles the three interactive dashboard layouts. Tiny is a
-// status-bar output mode selected by --tiny; keeping it out of this cycle
-// prevents the main-screen mode shortcut from unexpectedly collapsing the UI.
 func nextDisplayMode(mode ViewMode) ViewMode {
 	switch mode {
 	case ViewHero:
@@ -1066,9 +1026,34 @@ func (m *Model) adjustRefreshInterval(faster bool) {
 	}
 }
 
-// restartSampler replaces the sampling goroutine. Every restart increments
-// the generation so an in-flight wait on the old channel is ignored instead
-// of writing stale samples into the new sampler's state.
+func (m *Model) shutdownSampler() {
+	if m.samplerCtx != nil {
+		m.samplerCtx()
+		m.samplerCtx = nil
+	}
+	if m.samplerDone != nil {
+		close(m.samplerDone)
+		m.samplerDone = nil
+	}
+}
+
+func (m *Model) clampScrolls() {
+	m.over.helpScroll = clampScroll(m.over.helpScroll, helpMaxStart(*m))
+	m.over.procScroll = clampScroll(m.over.procScroll, procMaxStart(*m))
+	m.over.ifaceScroll = clampScroll(m.over.ifaceScroll, ifaceMaxStart(*m))
+	m.over.portsScroll = clampScroll(m.over.portsScroll, portsMaxStart(*m))
+}
+
+func clampScroll(v, maxStart int) int {
+	if v < 0 {
+		return 0
+	}
+	if v > maxStart {
+		return maxStart
+	}
+	return v
+}
+
 func (m *Model) restartSampler(iface string) {
 	if m.samplerCtx != nil {
 		m.samplerCtx()
@@ -1091,7 +1076,7 @@ func (m Model) View() tea.View {
 }
 
 func (m Model) render() string {
-	// Overlays take precedence
+
 	if m.over.settings {
 		return renderSettings(m)
 	}
@@ -1111,7 +1096,6 @@ func (m Model) render() string {
 		return renderIfaceDetails(m)
 	}
 
-	// Main view
 	mode, lines := pickViewModeAndContent(m)
 	if mode == ViewTiny {
 		return renderTiny(m)
@@ -1130,33 +1114,7 @@ func (m Model) render() string {
 
 	framed := centerFrame(content, termW, termH)
 
-	// Theme crossfade: dip the whole frame to faint and bring it back over
-	// ~180ms so a theme switch reads as a soft dissolve, not a hard cut.
-	// Faint (SGR 2) is used rather than a background wash because it works on
-	// any terminal background, including transparent ones.
-	if m.themeFading && !m.noAnim {
-		elapsed := time.Since(m.themeFadeAt).Seconds()
-		if t := elapsed / crossfadeSeconds; t >= 0 && t < 1 {
-			faint := lipgloss.NewStyle().Faint(t < 1)
-			return faint.Render(framed)
-		}
-	}
 	return framed
-}
-
-// trailingMedian returns the median of the ring's current samples (0 if empty).
-func trailingMedian(r *history.Ring) float64 {
-	if r == nil {
-		return 0
-	}
-	s := r.Slice()
-	if len(s) == 0 {
-		return 0
-	}
-	cp := make([]float64, len(s))
-	copy(cp, s)
-	sort.Float64s(cp)
-	return cp[len(cp)/2]
 }
 
 func (m *Model) updateRollingMax(down, up float64) {
@@ -1232,8 +1190,6 @@ func FormatBpsExt(bps float64, unit UnitMode, bits bool) string {
 	}
 }
 
-// cumulativeDelta handles a sampler reset (interface change or restart): the
-// counters start again from zero, so the current total is the delta.
 func cumulativeDelta(current, previous uint64) uint64 {
 	if current < previous {
 		return current
@@ -1244,7 +1200,11 @@ func cumulativeDelta(current, previous uint64) uint64 {
 func waitForSample(ch <-chan sampler.Sample, done <-chan struct{}, gen uint64) tea.Cmd {
 	return func() tea.Msg {
 		select {
-		case s := <-ch:
+		case s, ok := <-ch:
+			if !ok {
+
+				return sampleRestartMsg{gen: gen}
+			}
 			return sampleMsg{Sample: s, gen: gen}
 		case <-done:
 			return sampleRestartMsg{gen: gen}
@@ -1252,10 +1212,13 @@ func waitForSample(ch <-chan sampler.Sample, done <-chan struct{}, gen uint64) t
 	}
 }
 
-// snapIfClose settles a spring that has effectively arrived: within half a
-// percent of the target (or 1 B/s absolute) it snaps exactly and zeroes the
-// velocity, so steady rates stop crawling through the last few display
-// digits instead of settling.
+func finiteOr0(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return 0
+	}
+	return v
+}
+
 func snapIfClose(anim, target float64, vel *float64) float64 {
 	tol := math.Max(1, 0.005*math.Abs(target))
 	if math.Abs(anim-target) <= tol {
@@ -1278,14 +1241,15 @@ func (m Model) pingTick() tea.Cmd {
 	if target == "" {
 		return nil
 	}
+	gen := m.pingGen
 	return tea.Tick(5*time.Second, func(time.Time) tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		latency, err := ping.MeasureContext(ctx, target, 2*time.Second)
 		if err != nil {
-			return pingMsg{ok: false, timeout: isTimeoutErr(err)}
+			return pingMsg{ok: false, timeout: isTimeoutErr(err), gen: gen}
 		}
-		return pingMsg{latency: latency, ok: true}
+		return pingMsg{latency: latency, ok: true, gen: gen}
 	})
 }
 
@@ -1293,9 +1257,6 @@ func (m Model) Err() error {
 	return m.err
 }
 
-// windowedSamples returns the ring samples that fit the current time window
-// at the current refresh rate. Older samples fall off the front; callers
-// slice no further, so the renderers always see the same window.
 func (m Model) windowedSamples(r *history.Ring) []float64 {
 	if r == nil {
 		return nil
@@ -1304,7 +1265,7 @@ func (m Model) windowedSamples(r *history.Ring) []float64 {
 	if len(s) == 0 {
 		return s
 	}
-	// How many samples fit in the window at the current refresh rate?
+
 	perSec := float64(time.Second) / float64(m.refreshInterval)
 	if perSec < 1 {
 		perSec = 1
@@ -1316,9 +1277,6 @@ func (m Model) windowedSamples(r *history.Ring) []float64 {
 	return s
 }
 
-// windowedHist picks the ring backing the current window: full-resolution
-// fine rings up to 1h, the 1s-cadence slow rings beyond that, so the 24h
-// window always has a full day of samples behind it.
 func (m Model) windowedHist(down bool) []float64 {
 	if m.windowSecs > 3600 {
 		r := m.upHistSlow
@@ -1340,37 +1298,51 @@ func (m Model) windowedHist(down bool) []float64 {
 	return m.windowedSamples(m.upHist)
 }
 
-// WithWindow sets the initial graph time window from a CLI string like "5m".
-// WithAltScreen sets whether the view uses the alternate screen buffer.
 func (m Model) WithAltScreen(on bool) Model {
 	m.altScreen = on
 	return m
 }
 
-// WithPersistConfig sets the on-disk config that saves merge onto. main
-// passes the config as loaded, before CLI-flag overrides.
 func (m Model) WithPersistConfig(cfg config.Config) Model {
 	m.baseCfg = cfg
 	return m
 }
 
-// saveConfig builds the config to persist: the loaded config with only the
-// settings the user changed in this session (theme picker, settings menu)
-// applied. One-off CLI overrides such as --interface or --refresh are not
-// carried into the file.
 func (m Model) saveConfig() config.Config {
 	out := m.baseCfg
-	out.Theme = m.cfg.Theme
-	out.UI.DigitShading = m.cfg.UI.DigitShading
-	out.UI.Gradient = m.cfg.UI.Gradient
-	out.UI.Glow = m.cfg.UI.Glow
-	out.UI.Ripple = m.cfg.UI.Ripple
-	out.UI.Animations = m.cfg.UI.Animations
-	out.Graph.Gridlines = m.cfg.Graph.Gridlines
-	out.Bits = m.cfg.Bits
-	out.NoAnim = m.cfg.NoAnim
-	out.Latency.Enabled = m.cfg.Latency.Enabled
+	init := m.initialCfg
+	if m.themeDirty || m.cfg.Theme != init.Theme {
+		out.Theme = m.cfg.Theme
+	}
+	if !boolPtrEqual(m.cfg.UI.DigitShading, init.UI.DigitShading) {
+		out.UI.DigitShading = m.cfg.UI.DigitShading
+	}
+	if !boolPtrEqual(m.cfg.UI.Gradient, init.UI.Gradient) {
+		out.UI.Gradient = m.cfg.UI.Gradient
+	}
+	if !boolPtrEqual(m.cfg.UI.Animations, init.UI.Animations) {
+		out.UI.Animations = m.cfg.UI.Animations
+	}
+	if !boolPtrEqual(m.cfg.Graph.Gridlines, init.Graph.Gridlines) {
+		out.Graph.Gridlines = m.cfg.Graph.Gridlines
+	}
+	if m.cfg.Bits != init.Bits {
+		out.Bits = m.cfg.Bits
+	}
+	if m.cfg.NoAnim != init.NoAnim {
+		out.NoAnim = m.cfg.NoAnim
+	}
+	if m.cfg.Latency.Enabled != init.Latency.Enabled {
+		out.Latency.Enabled = m.cfg.Latency.Enabled
+	}
 	return out
+}
+
+func boolPtrEqual(a, b *bool) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func (m Model) WithWindow(w string) Model {
@@ -1387,12 +1359,20 @@ func (m Model) WithWindow(w string) Model {
 	return m
 }
 
-func refreshProcesses() tea.Cmd {
+func (m *Model) openLink(url string) {
+	if err := openURL(url); err != nil {
+		m.over.toast = "could not open browser"
+		m.over.toastAt = time.Now()
+	}
+}
+
+func (m Model) refreshProcesses() tea.Cmd {
+	gen := m.procGen
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 		defer cancel()
-		list, err := processes.ListContext(ctx)
-		return processesMsg{list: list, err: err}
+		res, err := processes.ListContext(ctx)
+		return processesMsg{list: res.Infos, partial: res.PermissionLimited, gen: gen, err: err}
 	}
 }
 
@@ -1406,12 +1386,11 @@ func refreshIfaceDetails(ifaceName string) tea.Cmd {
 	}
 }
 
-// refreshInterfaces re-enumerates interfaces so hot-plugged or removed links
-// appear on the next cycle instead of keeping the startup list forever.
-func refreshInterfaces() tea.Cmd {
+func (m Model) refreshInterfaces() tea.Cmd {
+	gen := m.ifaceGen
 	return func() tea.Msg {
 		all, err := collector.Interfaces()
-		return ifaceListMsg{all: all, err: err}
+		return ifaceListMsg{all: all, gen: gen, err: err}
 	}
 }
 
@@ -1462,8 +1441,6 @@ func loadTracker(enabled bool) *history.Tracker {
 	return t
 }
 
-// sampleErrorToast keeps transient sampling failures visible without dumping a
-// long internal error into the header.
 func sampleErrorToast(iface string, err error) string {
 	msg := strings.ToLower(err.Error())
 	switch {
@@ -1480,7 +1457,6 @@ func sampleErrorToast(iface string, err error) string {
 	}
 }
 
-// ifaceDetailToast turns a failed detail load into a short, actionable toast.
 func ifaceDetailToast(iface string, err error) string {
 	msg := strings.ToLower(err.Error())
 	label := iface

@@ -9,14 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/programmersd21/flow/internal/config"
 	"github.com/programmersd21/flow/internal/history"
 	"github.com/programmersd21/flow/internal/theme"
 )
 
 var updateGolden = flag.Bool("update-golden", false, "rewrite golden frame files")
 
-// goldenSamples is deterministic synthetic traffic: a slow oscillation with a
-// burst near the end, so goldens exercise idle, plateau, and peak rendering.
 func goldenSamples(n int, base, amp int, burstAt int, burstAmp float64) []float64 {
 	out := make([]float64, n)
 	for i := range out {
@@ -33,7 +32,6 @@ func goldenSamples(n int, base, amp int, burstAt int, burstAmp float64) []float6
 	return out
 }
 
-// goldenModel builds a deterministic hero model from synthetic data.
 func goldenModel(w, h int) Model {
 	theme.SetTheme("default")
 	dh := history.New(36000)
@@ -57,7 +55,10 @@ func goldenModel(w, h int) Model {
 	tr.PeakUp = peakUp
 	tr.TodayDown = 16_900_000
 	tr.TodayUp = 70_300_000
+	cfg := config.Defaults()
+	cfg.Latency.Enabled = true
 	return Model{
+		cfg:    cfg,
 		width:  w,
 		height: h,
 		rates: rateState{
@@ -79,13 +80,11 @@ func goldenModel(w, h int) Model {
 
 		windowSecs: 60,
 		showGrid:   true,
-		noAnim:     true, // static frames for goldens
+		noAnim:     true,
 		launchDone: true,
 	}
 }
 
-// TestGoldenHeroFrames snapshots the hero screen at 4 fixed sizes.
-// Regenerate with: go test ./internal/ui -run TestGoldenHeroFrames -update-golden
 func TestGoldenHeroFrames(t *testing.T) {
 	sizes := [][2]int{{60, 20}, {80, 24}, {100, 30}, {140, 40}}
 	for _, sz := range sizes {
@@ -112,13 +111,6 @@ func TestGoldenHeroFrames(t *testing.T) {
 	}
 }
 
-// normalizeEOL strips carriage returns from a golden file.
-//
-// .gitattributes pins *.golden to LF, but a checkout with a different
-// core.autocrlf setting, or an editor that rewrote the file, still delivers
-// CRLF. That made every line differ from the generated frame by a trailing
-// carriage return, which is why the golden test failed only on Windows.
-// Normalising here keeps the comparison about content.
 func normalizeEOL(s string) string {
 	if !strings.ContainsRune(s, '\r') {
 		return s
@@ -126,29 +118,12 @@ func normalizeEOL(s string) string {
 	return strings.ReplaceAll(s, "\r\n", "\n")
 }
 
-// maxBrailleDiffs is the tolerance budget for braille-cell differences per
-// frame.
-//
-// Go's math package explicitly does not guarantee bit-identical results across
-// architectures, and the waveform ends in math.Pow. A single-ulp difference in
-// a normalized value can flip one dot where a fill boundary lands on a
-// threshold, so two correct renders of identical data can differ in a handful
-// of cells depending on CPU and Go version.
-//
-// The budget is small on purpose. A real regression - changed layout, font,
-// scale, or colors - alters hundreds of cells. Every non-braille rune is still
-// compared exactly, so a regression in digits, labels, axes, or the frozen
-// footer fails hard.
 const maxBrailleDiffs = 12
 
-// isBrailleCell reports whether r is a braille pattern dot character.
 func isBrailleCell(r rune) bool {
 	return r >= 0x2800 && r <= 0x28FF
 }
 
-// compareFrames reports why two frames differ, or "" when they match within
-// tolerance. Line and rune counts must be identical; differing braille cells
-// are counted against maxBrailleDiffs.
 func compareFrames(got, want string) string {
 	gLines := strings.Split(got, "\n")
 	wLines := strings.Split(want, "\n")

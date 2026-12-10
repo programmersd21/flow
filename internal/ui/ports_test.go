@@ -55,7 +55,6 @@ func TestOpenPortsOverlayKeyFlow(t *testing.T) {
 	}
 	m.portsCollector = col
 
-	// Open with 'l'
 	m = sendKey(m, "l")
 	if !m.over.ports {
 		t.Fatal("'l' should open the open ports overlay")
@@ -64,7 +63,6 @@ func TestOpenPortsOverlayKeyFlow(t *testing.T) {
 		t.Error("expected portsLoading to be true on initial open")
 	}
 
-	// Simulate async result arriving
 	res, err := col.Collect(context.Background())
 	m2, _ := m.Update(portsLoadedMsg{gen: m.over.portsGen, result: res, err: err})
 	m = m2.(Model)
@@ -83,7 +81,6 @@ func TestOpenPortsOverlayKeyFlow(t *testing.T) {
 		t.Error("expected permission limitation note when PermissionLimited is true")
 	}
 
-	// Filter with '/'
 	m = sendKey(m, "/")
 	if !m.over.portsFiltering {
 		t.Fatal("'/' should enter filter mode")
@@ -99,7 +96,6 @@ func TestOpenPortsOverlayKeyFlow(t *testing.T) {
 		t.Errorf("filter 'nginx' should show 8080 and hide 5353, got:\n%s", view)
 	}
 
-	// Exit filter mode with esc, overlay stays open
 	m = sendKey(m, "esc")
 	if m.over.portsFiltering {
 		t.Fatal("esc should exit filter mode")
@@ -108,7 +104,6 @@ func TestOpenPortsOverlayKeyFlow(t *testing.T) {
 		t.Fatal("esc from filter mode should keep overlay open")
 	}
 
-	// Close overlay with esc
 	m = sendKey(m, "esc")
 	if m.over.ports {
 		t.Fatal("esc should close open ports overlay")

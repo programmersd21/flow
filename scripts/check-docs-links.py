@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+
 """Verify internal links in the documentation.
 
 Checks every Markdown file listed below for:

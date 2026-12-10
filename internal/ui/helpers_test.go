@@ -11,9 +11,6 @@ import (
 	"github.com/programmersd21/flow/internal/theme"
 )
 
-// newTestModel returns a fully populated, deterministic Model for tests, so
-// individual tests never hand-build a Model literal and drift out of sync with
-// the real fields.
 func newTestModel(t testing.TB, w, h int) Model {
 	t.Helper()
 	theme.SetTheme("default")
@@ -53,7 +50,6 @@ func newTestModel(t testing.TB, w, h int) Model {
 	}
 }
 
-// testConfig returns a default config without touching the user's filesystem.
 func testConfig() config.Config {
 	c := config.Defaults()
 	c.History = 60

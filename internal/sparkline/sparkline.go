@@ -1,13 +1,9 @@
-// Package sparkline renders braille waveform graphs and the velocity
-// glyphs the compact views use as trend indicators.
 package sparkline
 
 import (
 	"math"
 )
 
-// RenderBraille renders a multi-row high-resolution Braille area graph.
-// It supports sub-pixel horizontal scrolling via `frac` (0.0 to 1.0).
 func RenderBraille(samples []float64, width int, height int, maxVal float64, frac float64) []string {
 	if width <= 0 || height <= 0 {
 		return nil
@@ -16,12 +12,11 @@ func RenderBraille(samples []float64, width int, height int, maxVal float64, fra
 	numDotsX := width * 2
 	numDotsY := height * 4
 
-	// Prepare grid of braille cells
 	grid := make([][]rune, height)
 	for r := 0; r < height; r++ {
 		grid[r] = make([]rune, width)
 		for c := 0; c < width; c++ {
-			grid[r][c] = 0x2800 // Empty braille cell
+			grid[r][c] = 0x2800
 		}
 	}
 
@@ -33,7 +28,6 @@ func RenderBraille(samples []float64, width int, height int, maxVal float64, fra
 		return lines
 	}
 
-	// Find dynamic max if not supplied
 	if maxVal <= 0 || math.IsNaN(maxVal) || math.IsInf(maxVal, 0) {
 		maxVal = 0
 		for _, v := range samples {
@@ -46,38 +40,33 @@ func RenderBraille(samples []float64, width int, height int, maxVal float64, fra
 		maxVal = 1
 	}
 
-	// Clamp frac to valid range
 	if math.IsNaN(frac) || math.IsInf(frac, 0) {
 		frac = 0
 	}
 	frac = math.Max(0, math.Min(1, frac))
 
-	// Sample the history with fractional scroll offset
 	dotsY := make([]float64, numDotsX)
 	for x := 0; x < numDotsX; x++ {
-		// Scroll left as time passes (frac 0->1)
+
 		idx := float64(len(samples)-(numDotsX)) + float64(x) + frac
 		v := sampleAt(samples, idx)
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			v = 0
 		}
-		if v < 64.0 { // Noise gate for background keepalive packets
+		if v < 64.0 {
 			v = 0
 		}
 		dotsY[x] = v
 	}
 
-	// Apply intelligent smoothing: preserve peaks, smooth valleys
 	smoothed := make([]float64, numDotsX)
 	for i := 0; i < numDotsX; i++ {
 		sum := 0.0
 		weightSum := 0.0
 
-		// Adaptive window: wider when values are low, tighter when high
 		val := dotsY[i]
 		ratio := val / maxVal
 
-		// Use tighter window for high values to preserve peaks
 		windowSize := 2
 		if ratio < 0.3 {
 			windowSize = 3
@@ -106,13 +95,11 @@ func RenderBraille(samples []float64, width int, height int, maxVal float64, fra
 	}
 	dotsY = smoothed
 
-	// Map each vertical value to the dot grid
 	for x := 0; x < numDotsX; x++ {
 		val := dotsY[x]
 		ratio := val / maxVal
 		ratio = math.Max(0, math.Min(1, ratio))
 
-		// Subtle easing for organic feel
 		ratio = easeOutQuad(ratio)
 
 		hDots := ratio * float64(numDotsY)
@@ -174,17 +161,17 @@ func sampleAt(samples []float64, idx float64) float64 {
 	if n == 0 {
 		return 0
 	}
-	// Clamp idx to prevent NaN/Inf propagation
+
 	if math.IsNaN(idx) {
 		idx = 0
 	}
-	if math.IsInf(idx, 1) { // positive infinity
+	if math.IsInf(idx, 1) {
 		return samples[n-1]
 	}
-	if math.IsInf(idx, -1) { // negative infinity
+	if math.IsInf(idx, -1) {
 		return 0
 	}
-	// Return 0 for positions before available data (prevents graph fill during startup)
+
 	if idx < 0 {
 		return 0
 	}
@@ -195,7 +182,7 @@ func sampleAt(samples []float64, idx float64) float64 {
 		return samples[n-1]
 	}
 	i := int(math.Floor(idx))
-	// Additional bounds check to prevent panic
+
 	if i < 0 || i >= n-1 {
 		if i >= n-1 {
 			return samples[n-1]

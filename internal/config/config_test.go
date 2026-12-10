@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// writeCfg points FLOW_CONFIG at a temp file with the given body and loads it.
 func loadFrom(t *testing.T, body string) Config {
 	t.Helper()
 	dir := t.TempDir()
@@ -37,8 +36,8 @@ func TestDefaultsAreValid(t *testing.T) {
 	if !c.AnimationsEnabled() || !c.LaunchAnimationEnabled() {
 		t.Error("animations should default to enabled")
 	}
-	if !c.GradientEnabled() || !c.MirroredEnabled() {
-		t.Error("gradient and mirrored should default to enabled")
+	if !c.GradientEnabled() {
+		t.Error("gradient should default to enabled")
 	}
 	if !c.GridlinesEnabled() {
 		t.Error("gridlines should default to enabled (reference demo look)")
@@ -220,8 +219,7 @@ smoothing = -1
 }
 
 func TestLegacyHistoryIntStillWorks(t *testing.T) {
-	// `history = 60` is the long-standing sparkline-depth key. It must keep
-	// parsing even though a [storage] section now exists.
+
 	cfg := loadFrom(t, "history = 60\n\n[storage]\nretention_days = 7\n")
 	if cfg.History != 60 {
 		t.Errorf("legacy history = %d, want 60", cfg.History)
@@ -303,9 +301,6 @@ func TestRenderedFileContainsEverySection(t *testing.T) {
 	}
 }
 
-// Save is called at runtime (theme picker), so it must round-trip every
-// documented key. `history` used to be dropped, silently deleting the user's
-// setting the first time they picked a theme.
 func TestSaveKeepsLegacyHistoryKey(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config.toml")
@@ -332,8 +327,6 @@ func TestSaveKeepsLegacyHistoryKey(t *testing.T) {
 	}
 }
 
-// Load must fall back to defaults for keys absent from the file, not to Go
-// zero values. Decoding over a zero Config returned fps=0, max_width=0, etc.
 func TestLoadFallsBackToDefaults(t *testing.T) {
 	next := loadFrom(t, "theme = \"nord\"\n")
 	if next.Theme != "nord" {
@@ -348,7 +341,6 @@ func TestLoadFallsBackToDefaults(t *testing.T) {
 	}
 }
 
-// NaN slips past both range comparisons, so it needs an explicit check.
 func TestNaNSmoothingIsClamped(t *testing.T) {
 	cfg := loadFrom(t, "[graph]\nsmoothing = nan\n")
 	if math.IsNaN(cfg.Graph.Smoothing) {
@@ -362,8 +354,6 @@ func TestNaNSmoothingIsClamped(t *testing.T) {
 	}
 }
 
-// The flat `view` key is copied into [ui].view by syncLegacy, which must run
-// before validation so an invalid value is clamped like any other.
 func TestFlatViewKeyIsValidated(t *testing.T) {
 	cfg := loadFrom(t, "view = \"hologram\"\n")
 	if cfg.UI.View != "hero" {
@@ -375,8 +365,6 @@ func TestFlatViewKeyIsValidated(t *testing.T) {
 	}
 }
 
-// Warnings must name the offending value, not the replacement: a warning like
-// `unit "auto" invalid; using auto` tells the user nothing to fix.
 func TestWarningsNameTheOffendingValue(t *testing.T) {
 	cfg := loadFrom(t, "unit = \"furlongs\"\n")
 	joined := strings.Join(cfg.Warnings(), ";")
@@ -450,8 +438,6 @@ func TestHugeWindowIsRejectedNotOverflowed(t *testing.T) {
 	}
 }
 
-// A config file that fails to parse must never be overwritten by Save:
-// continuing with defaults and saving would destroy every valid setting.
 func TestSaveRefusedAfterParseFailure(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config.toml")
@@ -476,9 +462,6 @@ func TestSaveRefusedAfterParseFailure(t *testing.T) {
 	}
 }
 
-// Reserved sections parse for compatibility but have no behavior: loading
-// them must warn plainly (values kept, not cleared) instead of implying a
-// working feature.
 func TestReservedSectionsWarn(t *testing.T) {
 	cfg := loadFrom(t, "[geoip]\ndb_path = \"/tmp/geo.mmdb\"\n[processes]\nresolve_dns = true\n")
 	if cfg.GeoIP.DBPath != "/tmp/geo.mmdb" {
@@ -493,7 +476,7 @@ func TestReservedSectionsWarn(t *testing.T) {
 			t.Errorf("warnings %q do not mention %q", joined, want)
 		}
 	}
-	// Defaults stay quiet: no warning spam for users who never set them.
+
 	if got := loadFrom(t, ""); len(got.Warnings()) != 0 {
 		t.Errorf("empty config produced warnings %v, want none", got.Warnings())
 	}

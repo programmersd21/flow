@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// mustRender compiles and renders a template, failing the test on error. It
-// exercises the same Compile+Render path the streaming modes use.
 func mustRender(t *testing.T, tmplStr string, data Data) string {
 	t.Helper()
 	tmpl, err := Compile(tmplStr)
@@ -60,8 +58,6 @@ func TestColorRespectsNoColor(t *testing.T) {
 	}
 }
 
-// Negative and NaN samples used to index the block ramp out of range and
-// panic; they must clamp to the lowest block instead.
 func TestSparkClampsOutOfRangeSamples(t *testing.T) {
 	for name, samples := range map[string][]float64{
 		"negative": {10, -10, 5},

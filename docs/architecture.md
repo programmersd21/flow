@@ -232,6 +232,6 @@ Contracts enforced by tests and should not be broken:
 - **`TestGoldenHeroFrames`** snapshots the hero view at 60x20, 80x24, 100x30,
   and 140x40 from deterministic synthetic data.
 - **JSON contract tests** require `--once --json` and `--json-stream` to
-  emit the identical ten-field schema with UTC timestamps and real peaks.
+  emit the identical twelve-field schema with UTC timestamps and real peaks.
 - **CLI contract tests** build the binary and exercise every flag, the
   invalid-input paths, and the exit codes.

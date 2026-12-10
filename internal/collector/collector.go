@@ -10,15 +10,12 @@ import (
 	gnet "github.com/shirou/gopsutil/v4/net"
 )
 
-// Snapshot is a point-in-time reading of one interface's byte counters.
 type Snapshot struct {
 	Interface string
 	RxBytes   uint64
 	TxBytes   uint64
 }
 
-// Reader is the counter source the sampler depends on. Keeping it an interface
-// lets the sampler be tested against deterministic counter sequences.
 type Reader interface {
 	Read() (Snapshot, error)
 }
@@ -27,32 +24,18 @@ type counter struct {
 	bytes uint64
 }
 
-// Collector reads interface byte counters.
-//
-// Two modes:
-//   - a fixed interface name, which simply reports that interface
-//   - "auto", which picks the interface currently carrying the most traffic
 type Collector struct {
 	mu    sync.Mutex
 	iface string
 
-	// auto-mode state. prev holds the previous reading of every interface so a
-	// per-interface rate can be derived; current is the chosen interface.
 	prev    map[string]counter
 	current string
 	lastAt  time.Time
 }
 
-// switchRatio is how much busier a challenger must be before it displaces the
-// interface currently being displayed. Without hysteresis the display flips
-// between two interfaces whenever their traffic is similar, which reads as the
-// numbers randomly changing.
 const switchRatio = 3
 
-// switchFloor is the rate below which the current interface is considered idle.
-// A challenger must clear this absolute floor as well as switchRatio, so idle
-// background traffic on a quiet link never displaces a busy one.
-const switchFloor = 8 << 10 // 8 KiB/s
+const switchFloor = 8 << 10
 
 func New(iface string) *Collector {
 	if iface == "" {
@@ -65,6 +48,10 @@ func New(iface string) *Collector {
 }
 
 func (c *Collector) Read() (Snapshot, error) {
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
 	stats, err := gnet.IOCounters(true)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("collector: read interface counters: %w", err)
@@ -72,9 +59,6 @@ func (c *Collector) Read() (Snapshot, error) {
 	if len(stats) == 0 {
 		return Snapshot{}, fmt.Errorf("collector: no network interfaces found")
 	}
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
 
 	if c.iface != "auto" {
 		for _, s := range stats {
@@ -93,21 +77,13 @@ func (c *Collector) Read() (Snapshot, error) {
 	return Snapshot{Interface: name, RxBytes: rx, TxBytes: tx}, nil
 }
 
-// pickAuto chooses the interface currently carrying the most traffic.
-//
-// Selection is by recent rate, not by lifetime totals. Ranking by totals looks
-// reasonable until a machine has been up for a while: a long-lived NIC that has
-// transferred a lot over its lifetime wins even while it sits idle, so a
-// throughput test on another interface looks like ~10 KB/s of background noise.
 func (c *Collector) pickAuto(stats []gnet.IOCountersStat) (string, uint64, uint64) {
 	now := time.Now()
 	elapsed := now.Sub(c.lastAt).Seconds()
 	if c.lastAt.IsZero() || elapsed <= 0 {
 		elapsed = 0
 	}
-	c.lastAt = now
 
-	// Pick a different interface to the current one; only these can win.
 	candidates := make([]gnet.IOCountersStat, 0, len(stats))
 	for i := range stats {
 		if isVirtual(stats[i].Name) {
@@ -116,11 +92,14 @@ func (c *Collector) pickAuto(stats []gnet.IOCountersStat) (string, uint64, uint6
 		candidates = append(candidates, stats[i])
 	}
 	if len(candidates) == 0 {
+
+		c.prev = make(map[string]counter)
+		c.current = ""
+		c.lastAt = time.Time{}
 		return "", 0, 0
 	}
+	c.lastAt = now
 
-	// Capture the previous reading for every candidate BEFORE recording this
-	// one, otherwise every delta would be zero.
 	previous := make(map[string]uint64, len(candidates))
 	for i := range candidates {
 		s := candidates[i]
@@ -129,8 +108,6 @@ func (c *Collector) pickAuto(stats []gnet.IOCountersStat) (string, uint64, uint6
 		}
 	}
 
-	// Remember this reading for the next rate calculation, and drop interfaces
-	// that disappeared so their counters cannot produce a bogus delta.
 	seen := make(map[string]bool, len(candidates))
 	for i := range candidates {
 		s := candidates[i]
@@ -143,14 +120,12 @@ func (c *Collector) pickAuto(stats []gnet.IOCountersStat) (string, uint64, uint6
 		}
 	}
 
-	// Fall back to lifetime totals on the first read: there is no interval yet,
-	// so no rate exists.
 	if elapsed == 0 {
 		best := pickBest(candidates)
 		if best == nil {
 			return "", 0, 0
 		}
-		// Record the incumbent so the next read applies hysteresis against it.
+
 		c.current = best.Name
 		return best.Name, best.BytesRecv, best.BytesSent
 	}
@@ -161,11 +136,10 @@ func (c *Collector) pickAuto(stats []gnet.IOCountersStat) (string, uint64, uint6
 		s := candidates[i]
 		prevBytes, ok := previous[s.Name]
 		if !ok {
-			continue // first sighting of this interface
+			continue
 		}
 		total := s.BytesRecv + s.BytesSent
-		// A decrease means the counter reset (interface restart, driver reload),
-		// not negative traffic: report nothing for this interval.
+
 		if total < prevBytes {
 			continue
 		}
@@ -175,7 +149,6 @@ func (c *Collector) pickAuto(stats []gnet.IOCountersStat) (string, uint64, uint6
 		}
 	}
 
-	// Keep the current interface unless a challenger is clearly busier.
 	if c.current != "" {
 		if _, ok := rates[c.current]; ok {
 			bestChallenger, bestRate := "", 0.0
@@ -183,30 +156,25 @@ func (c *Collector) pickAuto(stats []gnet.IOCountersStat) (string, uint64, uint6
 				if name == c.current {
 					continue
 				}
-				if r > bestRate {
+
+				if r > bestRate || (r == bestRate && bestChallenger != "" && name < bestChallenger) {
 					bestChallenger, bestRate = name, r
 				}
 			}
 			if bestChallenger == "" {
-				// Nothing to switch to; the incumbent holds.
+
 				return countersFor(candidates, c.current)
 			}
 			if bestRate >= switchFloor && bestRate > curRate*switchRatio {
-				// Report the challenger immediately. Falling through here would
-				// re-resolve by lifetime totals and undo the switch, which is
-				// exactly the bug this selection policy exists to fix.
+
 				c.current = bestChallenger
 				return countersFor(candidates, bestChallenger)
 			}
-			// Incumbent holds.
+
 			return countersFor(candidates, c.current)
 		}
 	}
 
-	// The incumbent has no usable rate this interval (its counter reset, it
-	// vanished, or it was just switched in): rank the interfaces that do
-	// have rates by rate instead of falling back to lifetime totals, which
-	// would resurrect a long-idle link with a big lifetime total.
 	if len(rates) > 0 {
 		bestName, bestRate := "", 0.0
 		for name, r := range rates {
@@ -228,7 +196,6 @@ func (c *Collector) pickAuto(stats []gnet.IOCountersStat) (string, uint64, uint6
 	return best.Name, best.BytesRecv, best.BytesSent
 }
 
-// countersFor returns the counters of the named interface among candidates.
 func countersFor(candidates []gnet.IOCountersStat, name string) (string, uint64, uint64) {
 	for i := range candidates {
 		if candidates[i].Name == name {
@@ -238,7 +205,6 @@ func countersFor(candidates []gnet.IOCountersStat, name string) (string, uint64,
 	return "", 0, 0
 }
 
-// counterNames extracts the interface names from counter stats.
 func counterNames(stats []gnet.IOCountersStat) []string {
 	names := make([]string, 0, len(stats))
 	for _, s := range stats {
@@ -247,8 +213,6 @@ func counterNames(stats []gnet.IOCountersStat) []string {
 	return names
 }
 
-// availableSuffix renders the usable interfaces for an error message, so a
-// typo in --interface is immediately correctable.
 func availableSuffix(names []string) string {
 	if len(names) == 0 {
 		return ""
@@ -259,7 +223,6 @@ func availableSuffix(names []string) string {
 	return "\n\navailable interfaces:\n  " + strings.Join(sorted, "\n  ")
 }
 
-// Interfaces returns the sorted names of every interface the OS reports.
 func Interfaces() ([]string, error) {
 	stats, err := gnet.IOCounters(true)
 	if err != nil {
@@ -278,9 +241,6 @@ type InterfaceDetail struct {
 	Mtu          int
 }
 
-// InterfaceDetails returns addresses, hardware address, link state, and MTU
-// for one interface. The link is reported up only when the OS flags include
-// "up"; any other flag combination does not imply a live link.
 func InterfaceDetails(name string) (*InterfaceDetail, error) {
 	interfaces, err := gnet.Interfaces()
 	if err != nil {
@@ -314,8 +274,6 @@ func InterfaceDetails(name string) (*InterfaceDetail, error) {
 	return nil, fmt.Errorf("collector: interface %q not found%s", name, availableSuffix(names))
 }
 
-// pickBest ranks by lifetime totals. It is the tie-break for the first read,
-// before any rate can be derived, and the fallback when nothing is moving.
 func pickBest(stats []gnet.IOCountersStat) *gnet.IOCountersStat {
 	var best *gnet.IOCountersStat
 	var bestTotal uint64
@@ -332,8 +290,6 @@ func pickBest(stats []gnet.IOCountersStat) *gnet.IOCountersStat {
 	return best
 }
 
-// isVirtual reports whether an interface should be excluded from automatic
-// selection: loopback and the virtual bridges that containers and VMs create.
 func isVirtual(name string) bool {
 	switch name {
 	case "lo", "lo0":

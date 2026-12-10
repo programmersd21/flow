@@ -1,3 +1,98 @@
+## [1.2.0] - 2026-12-10
+
+reliability release. a full re-audit of v1.1.0 (every package, plus the
+v1.1.0 fixes re-verified independently) with fixes for the defects that
+held up, and a rebuilt shading model for the waveform and big digits.
+no breaking changes: CLI flags, JSON fields, config keys, and stats
+files all stay compatible; `download_bps`/`upload_bps` still carry
+bytes per second next to the `*_bytes_per_second` fields.
+
+### shading (graphs and big digits)
+- rewritten on the cava model: one precomputed gradient table per
+  render, stops distributed evenly over the height (segment sizes with
+  the remainder spread bresenham-style, last entry exactly the crest
+  stop), linear interpolation between stops, and every cell coloured
+  purely by its height above the axis — the same constant gradient
+  across the whole width, at dot-row resolution (the braille analogue
+  of cava's 1/8-block fragments). sampled the same way for the big
+  digits with 2x-resolution half-block (`▀`) shading (10 vertical
+  steps), so graph and digits share one smooth ramp. the previous okLab +
+  cream-blend + smoothstep + floor stack, the live-edge glow, and the
+  burst ripple are gone: the gradient no longer varies by column.
+- calibrated all built-in RGB themes for smooth, monotonic luminance
+  from base to crest, added `vesper`, `oxocarbon`, `rose-pine-moon`, and
+  `flexoki`, and removed `ansi` from the theme picker (kept as a
+  CLI/environment fallback).
+
+### fixed
+- `--view tiny` no longer starts the sampler twice (data race on shared
+  sampler state); the sampler now starts exactly once, after view
+  dispatch. `--mini`/`--compact` alternate-screen choice now follows the
+  resolved view (`--view compact` included) instead of the raw flags.
+- one-shot modes (`--once`, `--json`, `--tiny`, `--format` without
+  streaming) work at any valid `--refresh`: the startup wait scales with
+  the cadence instead of a flat 3s, and one-shot `--format` no longer
+  spins forever when the interface dies after the baseline sample.
+- write failures in tiny/once/format/json-stream output exit 1 instead
+  of 0; `--format` honours `[storage] enabled = false` and `TERM=dumb`;
+  `unit_display` now comes from the dominant direction.
+- invalid `--view`/`--window` values and negative/huge `--width` warn on
+  every path, not only in the TUI; non-TTY detection uses a real terminal
+  test, so `flow > /dev/null` no longer starts a blind TUI session.
+- ping: toggling probes off in settings now actually stops them (even
+  with a custom target), rapid toggles cannot spawn duplicate probe
+  chains, and a stale latency is never displayed while probes are off.
+- reduced motion is now total: no spring chase, pulses, or idle breathing
+  under `--no-anim`/`FLOW_REDUCE_MOTION`.
+- `history` config values are clamped (a typo could previously force a
+  multi-gigabyte ring allocation); mixed-case enum values (`"COMPACT"`)
+  are normalised instead of passing validation then being ignored.
+- stats saves merge concurrent instances instead of overwriting each
+  other, reject trailing garbage, and fsync the directory after rename;
+  config saves are now valid TOML in all cases (`%q` escapes and
+  smoothing precision previously corrupted the file), and one-off CLI
+  overrides (`--theme`, `--bits`, `--no-anim`, `--ping`) can no longer
+  leak into the persisted config through an unrelated settings save.
+- overlays: ports/interface/processes footers are no longer truncated
+  away, the settings menu windows and truncates to small terminals
+  instead of hiding the selected row, scroll offsets are clamped (End
+  then one Up moves again), forced mini/compact fall back to tiny on
+  tiny terminals, and process/interface refreshes are generation-guarded
+  (no false "none detected" while loading).
+- processes: a permission-limited (partial) ranking is now flagged in
+  the UI instead of presenting only your own processes as machine-wide;
+  name resolution honours its context deadline. ports: one protocol
+  family's enumeration failure no longer discards the other's results.
+- fallback (non-braille) glyphs follow the fill fraction within their
+  band and anchor half-blocks to the correct axis side; truncation is
+  column-aware, so wide process names fit their budgets. a NaN sample
+  can no longer poison graph ceilings permanently. quitting unblocks
+  the pending sample wait, and browser openers are reaped (no zombies)
+  with failures surfaced as a toast.
+- custom themes: names with control characters are rejected (terminal
+  injection via a downloaded theme), invalid text colors and hex stops
+  reject the file, empty gradients inherit the default theme instead of
+  rendering black, and a theme named `default` can no longer shadow the
+  legacy alias. `[ui] mirrored` is now documented and warned as reserved.
+
+### removed (dead code, no behavior change)
+- the unreachable panel/graph renderer chain (hero/mini/compact share
+  the mirrored waveform; the old panel path could never execute), the
+  no-op theme "fade" (lipgloss `Faint` is boolean; there was no ramp),
+  the live-edge glow and burst ripple (settings items removed;
+  `ui.glow`/`ui.ripple` keys are now reserved), and unused accessors
+  (`PeakHoldEnabled`, `MirroredEnabled`, `GlowEnabled`,
+  `RippleEnabled`, `Ring.Len`, `processes.List`, `ping.Measure`).
+  comments were stripped codebase-wide; only `//nolint` directives remain.
+
+### CI and release
+- GitHub Actions are pinned by immutable commit SHA (with the version
+  tag in a comment; Dependabot tracks updates), checkouts in CI/docs
+  use `persist-credentials: false`, a `govulncheck` scan gates CI and
+  releases, CI asserts `package.nix` matches `VERSION`, and GoReleaser's
+  pre-release hook is now `go mod tidy -diff` instead of mutating the
+  validated tree.
+
 ## [1.1.0] - 2026-12-08
 
 accuracy release. prompted by a detailed external review of v1.0.0, every

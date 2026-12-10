@@ -51,7 +51,7 @@ Other environment variables flow consults:
 | `no_color` | bool | `false` | disable all ANSI color. |
 | `bits` | bool | `false` | show bits/sec instead of bytes/sec everywhere. |
 | `ping_target` | string | `""` | legacy single latency target. A non-empty custom host enables probes (see [latency](#latency)). |
-| `no_anim` | bool | `false` | reduced motion: no launch sequence, pulse, or ripple. |
+| `no_anim` | bool | `false` | reduced motion: no launch sequence or pulse. |
 | `view` | string | `""` (unset) | legacy flat form of `[ui] view`. When set, it wins over the section form (see Notes). |
 | `window_secs` | int | `0` (unset) | legacy seconds form of `[graph] window`. When positive, it wins over the section form. |
 
@@ -65,10 +65,10 @@ Other environment variables flow consults:
 | `launch_animation` | bool | `true` | the count-up intro on startup. Any keypress skips it. |
 | `glyphs` | string | `"auto"` | waveform glyphs: `auto` (braille), `braille`, `blocks`, `ascii`. |
 | `gradient` | bool | `true` | vertical gradient shading in the waveform; false renders flat bands. |
-| `glow` | bool | `true` | soft live-edge lift where new samples enter. |
-| `ripple` | bool | `true` | traveling highlight on traffic bursts (also off under reduced motion). |
+| `glow` | bool | `true` | reserved; the gradient is constant per height. |
+| `ripple` | bool | `true` | reserved; the gradient is constant per height. |
 | `digit_shading` | bool | `false` | graded top-to-bottom shading on hero digits; off renders one flat color. |
-| `mirrored` | bool | `true` | download above the axis, upload below. |
+| `mirrored` | bool | `true` | reserved; the waveform is always mirrored (download above the axis, upload below). |
 | `iec` | bool | `false` | reserved; unit conversion is fixed. |
 | `max_width` | int | `100` | reserved; layout follows the terminal width. Validated to 40 to 200. |
 
@@ -87,13 +87,17 @@ Other environment variables flow consults:
 
 ## `[latency]`
 
-Probes are off unless enabled. A probe is a TCP connect to port 443 of the
-first configured target, repeated every 5 seconds with a 2 second timeout.
+Probes are off by default. A configured custom target (`ping_target` or
+`targets`) enables probes at startup; `enabled = true` alone opts in to
+the default `1.1.1.1` target. Probes rotate through every configured
+target in turn: a TCP connect to port 443, repeated every 5 seconds with
+a 2 second timeout. Turning ping off in the settings menu stops probes
+for the rest of the session, including for custom targets.
 
 | key | type | default | meaning |
 |:--|:--|:--|:--|
 | `enabled` | bool | `false` | set true to opt in to the default `1.1.1.1` target (also set by `--ping`). |
-| `targets` | list of strings | `[]` | explicit probe hosts. The first entry is used. |
+| `targets` | list of strings | `[]` | explicit probe hosts; probes rotate through all of them. A custom target here enables probes even when `enabled` is false. |
 | `method` | string | `"auto"` | `auto`, `tcp`, or `icmp`. `icmp` is accepted for compatibility and warns: measurement is always over TCP. |
 
 Resolution order for the active target:
@@ -131,6 +135,10 @@ With nothing configured, no probes run and the header shows no latency.
 - The section is named `[storage]`, not `[history]`, because the flat key
   `history = <int>` already exists and a TOML table and a scalar cannot
   share a name.
+- Running two instances at once is supported for statistics: each save
+  merges only the bytes recorded since that instance loaded, so neither
+  instance's traffic is discarded. Config saves are last-writer-wins, so
+  avoid changing settings in two instances at the same time.
 - Saving happens when you apply a theme in the picker or toggle a setting
   in the `o` menu. The write is atomic (unique temp file, fsync, rename),
   so concurrent instances cannot corrupt the file.

@@ -20,10 +20,6 @@ func portsSpinnerFrame(noAnim bool) string {
 	return brailleSpinner[idx]
 }
 
-// filterPorts returns entries matching every whitespace-separated term
-// (case-insensitive) against protocol, IP version, local IP, port, state,
-// scope, process name, or PID. Multiple terms are ANDed, so "tcp nginx"
-// narrows to nginx's TCP sockets.
 func filterPorts(entries []ports.Entry, query string) []ports.Entry {
 	terms := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
 	if len(terms) == 0 {
@@ -67,14 +63,34 @@ func matchesPortTerms(e ports.Entry, terms []string) bool {
 	return true
 }
 
-// sortedPorts filters, copies, and sorts so rendering never mutates the
-// collector result that the next refresh compares against.
 func sortedPorts(m Model) []ports.Entry {
 	list := filterPorts(m.over.portsResult.Entries, m.over.portsFilter)
 	out := make([]ports.Entry, len(list))
 	copy(out, list)
 	ports.SortEntriesBy(out, m.over.portsSort)
 	return out
+}
+
+func portsVisibleRows(m Model) int {
+	_, h := termDims(m)
+	if m.hideChrome {
+		return max(3, h-2)
+	}
+	if m.over.portsResult.PermissionLimited {
+		return max(3, h-11)
+	}
+	return max(3, h-9)
+}
+
+func portsMaxStart(m Model) int {
+	bodyLen := 1
+	if filtered := sortedPorts(m); len(filtered) > 0 {
+		bodyLen = len(filtered)
+		if !m.hideChrome && m.width >= 64 {
+			bodyLen += 2
+		}
+	}
+	return max(0, bodyLen-portsVisibleRows(m))
 }
 
 func renderPorts(m Model) string {
@@ -113,7 +129,7 @@ func renderPorts(m Model) string {
 			}
 			rows = append(rows, "  "+theme.Dim().Render("/ ")+theme.Soft().Render(m.over.portsFilter+cursor))
 		} else {
-			rows = append(rows, "  "+theme.Dim().Render("listening tcp & bound udp sockets")+
+			rows = append(rows, "  "+theme.Dim().Render("listening tcp · bound/connected udp sockets")+
 				"  "+theme.Dim().Render("sort: "+m.over.portsSort.String()))
 		}
 		rows = append(rows, "")
@@ -147,17 +163,7 @@ func renderPorts(m Model) string {
 		}
 	}
 
-	chrome := 0
-	if !m.hideChrome {
-		chrome = 6
-		if m.over.portsResult.PermissionLimited {
-			chrome++
-		}
-	}
-	visible := h - chrome
-	if visible < 3 {
-		visible = 3
-	}
+	visible := portsVisibleRows(m)
 	start := m.over.portsScroll
 	if start < 0 {
 		start = 0
@@ -221,9 +227,13 @@ func formatPortRow(e ports.Entry, termW int) string {
 		scopeStyle = theme.Dim()
 	}
 
+	procBudget := 24
+	if termW < 64 {
+		procBudget = 12
+	}
 	proc := theme.Dim().Render("-")
 	if e.ProcessName != "" && e.PID > 0 {
-		proc = theme.Title().Render(strings.ToLower(e.ProcessName)) + " " + theme.Soft().Render(fmt.Sprintf("(%d)", e.PID))
+		proc = theme.Title().Render(truncate(strings.ToLower(e.ProcessName), procBudget)) + " " + theme.Soft().Render(fmt.Sprintf("(%d)", e.PID))
 	} else if e.PID > 0 {
 		proc = theme.Soft().Render(fmt.Sprintf("pid %d", e.PID))
 	}
