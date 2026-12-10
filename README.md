@@ -355,10 +355,6 @@ for context-dependent behavior.
 | `o` | settings menu |
 | `t` | theme picker |
 | `i` / `I` | cycle interface / interface details |
-
-<p align="center">
-  <img src="assets/help.png" alt="flow help overlay listing keyboard shortcuts" width="640">
-</p>
 | `n` / `l` | processes by connections / open ports |
 | `p` | pause or resume sampling |
 | `r` | reset peaks and totals (press twice, dashboard only); reload (inside processes, interface, and ports overlays) |
@@ -370,6 +366,10 @@ for context-dependent behavior.
 | `+` / `-` | faster / slower sampling refresh |
 | `j` / `k` | scroll overlays, move in pickers |
 | `g` `u` `x` `$`/`v` | open repo, issues, discussions, sponsor page in your browser |
+
+<p align="center">
+  <img src="assets/help.png" alt="flow help overlay listing keyboard shortcuts" width="640">
+</p>
 
 ## CLI reference
 
