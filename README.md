@@ -72,7 +72,7 @@ flow is built for three situations:
   saturates the connection at odd hours.
 - **Status bars and scripts.** One plain line for tmux, waybar, or polybar,
   JSON for anything that wants numbers instead of pictures.
-- **Tinkering with your terminal.** 18 themes, custom TOML palettes, and a
+- **Tinkering with your terminal.** 21 themes, custom TOML palettes, and a
   settings menu that persists while you poke at it.
 
 It is a single static binary with no daemon, no database, and no server.

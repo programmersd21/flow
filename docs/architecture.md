@@ -16,7 +16,7 @@ internal/
   processes/         per-process socket enumeration
   ports/             listening TCP and bound UDP socket enumeration
   config/            TOML loading, validation, atomic save
-  theme/             semantic tokens, 18 built-ins, custom TOML themes
+  theme/             semantic tokens, 21 built-ins, custom TOML themes
   render/            braille canvas, area fill, gradients, glyph fallbacks
   sparkline/         braille waveform graphs and velocity glyphs
   format/            --format templates and width handling
