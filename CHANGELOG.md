@@ -12,7 +12,7 @@ bytes per second next to the `*_bytes_per_second` fields.
   render, stops distributed evenly over the height (segment sizes with
   the remainder spread bresenham-style, last entry exactly the crest
   stop), linear interpolation between stops, and every cell coloured
-  purely by its height above the axis — the same constant gradient
+  purely by its height above the axis: the same constant gradient
   across the whole width, at dot-row resolution (the braille analogue
   of cava's 1/8-block fragments). sampled the same way for the big
   digits with 2x-resolution half-block (`▀`) shading (10 vertical
@@ -25,6 +25,7 @@ bytes per second next to the `*_bytes_per_second` fields.
   CLI/environment fallback).
 
 ### fixed
+- bumped `go` directive in `go.mod` to `1.26.3` (addresses `GO-2026-4971` in `net`).
 - `--view tiny` no longer starts the sampler twice (data race on shared
   sampler state); the sampler now starts exactly once, after view
   dispatch. `--mini`/`--compact` alternate-screen choice now follows the
