@@ -1,3 +1,22 @@
+## [Unreleased]
+
+### fixed
+- daily totals now reset the persisted merge baseline at midnight, so a
+  process that stays open across a day change keeps the new day's traffic.
+- unreadable stats files are no longer overwritten on shutdown; Flow warns
+  when persisted totals cannot be loaded and preserves the file.
+- hero rate readouts now use the same 1024-based unit thresholds as the
+  other rate formatters.
+- invalid RGB hex strings are rejected instead of silently becoming black.
+- canvas dimension checks avoid integer overflow before allocating buffers.
+- `make cross` creates its output directory when run from a clean checkout.
+
+### docs
+- synchronized the README theme list, settings, and persistence behavior
+  with v1.2.0; corrected key, architecture, configuration, and release notes.
+- clarified automatic interface-selection hysteresis and the limits of
+  concurrent stats saves.
+
 ## [1.2.0] - 2026-12-10
 
 reliability release. a full re-audit of v1.1.0 (every package, plus the
