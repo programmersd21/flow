@@ -35,7 +35,8 @@ restart.
   rates appear from the second tick on.
 - **Tiny background traffic on an idle link.** That is real: background
   chatter on the selected interface. It is not flow inventing numbers,
-  and the sampler's noise floor keeps keepalive packets off the graph.
+  The compact sparkline renderer suppresses samples below 64 B/s; the main
+waveform uses its own graph scaling.
 
 ## Keys seem to do nothing
 
