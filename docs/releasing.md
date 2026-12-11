@@ -12,7 +12,7 @@ that still live outside this repository (Homebrew tap, AUR).
    one is stale; paste that value in. CI has a Nix build job, so a stale
    hash fails loudly before release.
 2. Write the `CHANGELOG.md` entry for the new version.
-3. Update the version mentions in `CONTRIBUTING.md` if they name one.
+3. Review `CONTRIBUTING.md` for setup or release instructions affected by the change.
 4. Run local checks: `make check`, `make smoke`, `make cross`, and
    `make docs-check`.
 5. Commit and push to `main`. Pushing a `VERSION` change triggers the
@@ -29,9 +29,11 @@ changes on `main`, or on manual dispatch. In order, it:
    a release is never half-published with a stale tap),
 4. installs the pinned golangci-lint and runs `make check`,
 5. runs the CLI smoke test and cross-compiles all release targets,
-6. creates the `vVERSION` tag, or verifies an existing one points at this
+6. runs `govulncheck ./...`,
+7. creates the `vVERSION` tag, or verifies an existing one points at this
    commit (it refuses to retarget a tag),
-7. runs GoReleaser, which publishes the GitHub release and updates the
+8. refuses to overwrite an existing GitHub release for that tag,
+9. runs GoReleaser, which publishes the GitHub release and updates the
    Homebrew formula in `programmersd21/homebrew-flow`.
 
 GoReleaser builds CGO-free binaries for Linux, macOS, and Windows on amd64
@@ -137,6 +139,8 @@ requests targeting `main`, and can also be started manually. It runs:
   build through `make check`;
 - CLI smoke tests;
 - macOS and Windows race-enabled test suites;
+- a `govulncheck ./...` dependency vulnerability scan;
+- a check that `package.nix` matches `VERSION`;
 - cross-compilation for all release targets;
 - a Nix build of `.#flow` (which runs the unit suite in the sandbox,
   skipping only the network-dependent CLI tests) and a `--version` run of
