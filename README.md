@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/programmersd21/flow/releases/latest"><img src="https://img.shields.io/github/v/release/programmersd21/flow?style=for-the-badge&logo=github&logoColor=white&labelColor=334a45&color=5ebfd1" alt="latest release"></a>
   <a href="https://github.com/programmersd21/flow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/programmersd21/flow/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=ci&color=69c49b&labelColor=334a45" alt="CI status"></a>
-  <img src="https://img.shields.io/badge/go-1.26.0+-a6d189?style=for-the-badge&logo=go&logoColor=white&labelColor=334a45" alt="requires Go 1.26.0 or later">
+  <img src="https://img.shields.io/badge/go-1.26.3+-a6d189?style=for-the-badge&logo=go&logoColor=white&labelColor=334a45" alt="requires Go 1.26.3 or later">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/programmersd21/flow?style=for-the-badge&logo=opensourceinitiative&logoColor=white&labelColor=334a45&color=a6d189" alt="MIT license"></a>
 </p>
 
@@ -81,7 +81,7 @@ file, and the whole interface is keyboard driven.
 
 ## Showcase
 
-The default palette is `atelier`. Press `t` inside flow to preview all 18
+The default palette is `atelier`. Press `t` inside flow to preview all 21
 built-in themes live, or drop a custom TOML theme into your config directory
 (see [Themes and configuration](#themes-and-configuration)).
 
@@ -230,7 +230,7 @@ run. Run `flow --help` for every flag.
 
 ## Installation
 
-flow needs Go 1.26.0 or later to build from source. Prebuilt binaries need
+flow needs Go 1.26.3 or later to build from source. Prebuilt binaries need
 nothing but a terminal.
 
 ### Homebrew (macOS and Linux)
@@ -602,7 +602,7 @@ longer versions with diagnostic commands.
 
 ## Development and contributing
 
-Requires Go 1.26 or later.
+Requires Go 1.26.3 or later.
 
 ```sh
 git clone https://github.com/programmersd21/flow.git
