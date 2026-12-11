@@ -593,8 +593,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.shutdownSampler()
 		if m.tracker != nil && m.cfg.HistoryEnabled() {
 			if err := m.tracker.Save(); err != nil {
-			m.err = fmt.Errorf("history: could not save daily totals: %w", err)
-		}
+				m.err = fmt.Errorf("history: could not save daily totals: %w", err)
+			}
 		}
 		return m, tea.Quit
 	}
@@ -791,8 +791,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.shutdownSampler()
 		if m.tracker != nil && m.cfg.HistoryEnabled() {
 			if err := m.tracker.Save(); err != nil {
-			m.err = fmt.Errorf("history: could not save daily totals: %w", err)
-		}
+				m.err = fmt.Errorf("history: could not save daily totals: %w", err)
+			}
 		}
 		return m, tea.Quit
 
