@@ -49,7 +49,7 @@ filter while filter mode (`/`) is active.
 
 ## Latency shows `measuring` or `timeout`
 
-Probes are off by default. Enable them one of three ways:
+Probes are off by default. Enable them with one of these options:
 
 ```sh
 flow --ping 1.1.1.1
@@ -59,6 +59,9 @@ flow --ping 1.1.1.1
 # config.toml
 [latency]
 enabled = true
+
+# Optional: explicit targets also enable probes.
+targets = ["1.1.1.1", "example.com"]
 ```
 
 or set a custom `ping_target`. A probe is a TCP connect to port 443 with a
