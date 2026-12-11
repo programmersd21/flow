@@ -55,8 +55,8 @@
 
 flow watches your network traffic and draws it as a mirrored waveform:
 download above a center axis, upload below it. Big numbers show the current
-rate, peaks, and the day's totals. Latency, processes by connection count, and your
-open ports are one keypress away.
+rate, peaks, and the day's totals. Optional latency probes appear in the
+header; process connection counts and open ports have dedicated overlays.
 
 Most network monitors answer "how much traffic?"
 
