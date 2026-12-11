@@ -130,8 +130,9 @@ then a `TERM` containing `256color`, then 16 colors.
 | 16 color | gradients quantized to the nearest terminal palette color, emitted as classic SGR codes |
 | `NO_COLOR` / `--no-color` / `TERM=dumb` | monochrome, glyph density carries the shape |
 
-The `ansi` theme bypasses RGB quantization entirely and always emits
-classic 16-color SGR codes, on every capability level.
+When color is enabled, the `ansi` theme bypasses RGB quantization and
+uses classic 16-color SGR codes. `NO_COLOR`, `--no-color`, and
+`TERM=dumb` still disable color.
 
 ## switching
 
