@@ -3,6 +3,7 @@ package history
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"os"
@@ -103,6 +104,9 @@ func (t *Tracker) mergedWithDisk() *Tracker {
 }
 
 func (t *Tracker) Save() error {
+	if t.loadErr != nil {
+		return fmt.Errorf("history: refusing to overwrite unreadable stats file: %w", t.loadErr)
+	}
 	path, err := statsPath()
 	if err != nil {
 		return err
@@ -167,8 +171,10 @@ func syncDir(dir string) {
 }
 
 func (t *Tracker) Load() error {
+	t.loadErr = nil
 	path, err := statsPath()
 	if err != nil {
+		t.loadErr = err
 		return err
 	}
 	f, err := os.Open(path)
@@ -184,14 +190,17 @@ func (t *Tracker) Load() error {
 	dec := json.NewDecoder(f)
 	var data statsData
 	if err := dec.Decode(&data); err != nil {
+		t.loadErr = err
 		return err
 	}
 
 	var extra any
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err == nil {
-			return errors.New("history: stats file contains more than one JSON value")
+			t.loadErr = errors.New("history: stats file contains more than one JSON value")
+			return t.loadErr
 		}
+		t.loadErr = err
 		return err
 	}
 	t.TodayDown = saneBytes(data.TodayDown)
