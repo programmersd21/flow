@@ -49,6 +49,7 @@
 - [Development and contributing](#development-and-contributing)
 - [Releases and project information](#releases-and-project-information)
 - [Support](#support)
+- [Documentation](#documentation)
 - [License](#license)
 
 ## Introduction
