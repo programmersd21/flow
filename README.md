@@ -129,8 +129,9 @@ preview the 21 built-in themes, or add a custom TOML palette (see
 
 ### Latency
 
-- Optional latency probes, off by default. Enable with `--ping <host>` or
-  `[latency] enabled = true` in config. Probes are short TCP connects to
+- Optional latency probes, off by default. Enable with `--ping <host>`,
+  `[latency] enabled = true`, or a custom `[latency] targets` list. Probes
+  are short TCP connects to
   port 443 of the target (default `1.1.1.1` when enabled).
 - Pending probes read `measuring`; timeouts read `timeout`, and other
   connection failures read `failed`. A failed probe is never shown as `0ms`.
