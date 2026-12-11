@@ -57,7 +57,7 @@ func TestSplitHeroNumberNoTrailingZeros(t *testing.T) {
 		{1_010, "1010"},
 		{11_200, "10.9"},
 		{195_000, "190"},
-		{88_000, "88"},
+		{88_000, "85.9"},
 		{2_410_000, "2.3"},
 	}
 	for _, tc := range cases {
