@@ -569,9 +569,10 @@ performance on your own hardware.
 ## Privacy and security
 
 - **No telemetry.** The code contains no analytics, crash reporting, or
-  update checks. The only network activity initiated by flow is the optional latency
+  update checks. The only direct network connection made by flow is the optional latency
   probe (a TCP connection to port 443 of a configured target, off by
-  default). Browser links open only when you use the related TUI shortcuts.
+  default). Browser links are opened only when you use the related TUI
+  shortcuts.
 - **Local files only.** `config.toml`, `stats.json` (daily totals), and any
   custom themes in your config directory. Nothing else is written, except
   snapshots when you press `s`.
