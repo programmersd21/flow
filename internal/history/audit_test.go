@@ -58,6 +58,43 @@ func TestSaveMergesConcurrentInstances(t *testing.T) {
 	}
 }
 
+func TestSaveAfterDayRolloverKeepsNewDayBytes(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FLOW_DATA", dir)
+
+	day := time.Date(2026, 7, 5, 23, 59, 0, 0, time.UTC)
+	nowFunc = func() time.Time { return day }
+	defer func() { nowFunc = time.Now }()
+
+	first := NewTracker()
+	first.RecordBytesFor("eth0", 0, 0, 100, 50)
+	if err := first.Save(); err != nil {
+		t.Fatalf("save first day: %v", err)
+	}
+
+	loaded := NewTracker()
+	if err := loaded.Load(); err != nil {
+		t.Fatalf("load first day: %v", err)
+	}
+
+	day = day.Add(2 * time.Minute)
+	loaded.RecordBytesFor("eth0", 0, 0, 25, 10)
+	if err := loaded.Save(); err != nil {
+		t.Fatalf("save after rollover: %v", err)
+	}
+
+	result := NewTracker()
+	if err := result.Load(); err != nil {
+		t.Fatalf("reload after rollover: %v", err)
+	}
+	if result.TodayDown != 25 || result.TodayUp != 10 {
+		t.Fatalf("new-day totals = %v/%v, want 25/10", result.TodayDown, result.TodayUp)
+	}
+	if down, up := result.InterfaceToday("eth0"); down != 25 || up != 10 {
+		t.Fatalf("new-day eth0 totals = %v/%v, want 25/10", down, up)
+	}
+}
+
 func TestInterfaceTodayRollsDay(t *testing.T) {
 	day := time.Date(2026, 7, 5, 23, 59, 0, 0, time.UTC)
 	nowFunc = func() time.Time { return day }
