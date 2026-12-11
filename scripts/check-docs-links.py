@@ -19,7 +19,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = [ROOT / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "SECURITY.md",
-         ROOT / "CODE_OF_CONDUCT.md", ROOT / ".github" / "SUPPORT.md"]
+         ROOT / "CODE_OF_CONDUCT.md", ROOT / ".github" / "SUPPORT.md",
+         ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md"]
 FILES += sorted((ROOT / "docs").glob("*.md"))
 
 
