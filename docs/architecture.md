@@ -166,8 +166,9 @@ capability) directly, since only the view reads them. Overlays own
 keyboard focus in `handleKey`: while one is open, its block handles or
 swallows keys and dashboard shortcuts never fire behind it. `ctrl+c` and
 `h` are checked before every overlay, so quit and chrome toggling work
-from any screen. The theme crossfade is model state (`themeFading`),
-checked in `View`, not package state.
+from any screen. Theme selection previews update the active palette while
+the picker is open; accepting saves the selection, while cancelling restores
+the previous palette.
 
 Sampler restarts (interface switch, refresh-rate change) bump a
 generation counter. Samples and waits carry the generation they started
