@@ -176,8 +176,8 @@ built-in themes live, or drop a custom TOML theme into your config directory
 ### Customization
 
 - 21 built-in themes plus custom TOML themes, previewed live with `t`.
-- Settings menu (`o`): big-digit shading, waveform shading, live edge,
-  gridlines, reduced motion, bits/bytes, and ping. Changes
+- Settings menu (`o`): big-digit shading, waveform shading, gridlines,
+  reduced motion, bits/bytes, and ping. Changes
   save to your config immediately.
 - Bits or bytes display (`b`), unit scale cycling (`c`), display filter
   (`d`: both, download only, upload only), pause (`p`), and clean-screenshot
@@ -456,10 +456,12 @@ in [docs/integrations.md](docs/integrations.md).
 
 ## Themes and configuration
 
-`atelier` is the default palette. The picker (`t`) includes `linear`,
-`nord`, `dracula`, `gruvbox`, `forest`, `monochrome`, `catppuccin`,
-`tokyo-night`, `rose-pine`, `kanagawa`, `ansi`, `one-dark`, `everforest`,
-`solarized`, `monokai`, `ayu`, and `github` (18 total). Moving in the picker
+`atelier` is the default palette. The picker (`t`) includes 21 built-in
+palettes: `linear`, `nord`, `dracula`, `gruvbox`, `forest`, `monochrome`,
+`catppuccin`, `tokyo-night`, `rose-pine`, `kanagawa`, `one-dark`,
+`everforest`, `solarized`, `monokai`, `ayu`, `github`, `vesper`,
+`oxocarbon`, `rose-pine-moon`, and `flexoki`, plus `atelier`. The `ansi`
+palette remains available as a fallback, but is not in the picker. Moving in the picker
 previews live; `enter` applies and saves, `esc` reverts. Older configs with
 `theme = "default"` still work and select `atelier`.
 
@@ -548,10 +550,9 @@ Known platform limits:
 
 flow is designed to be cheap to leave running:
 
-- Sampling is a handful of counter reads per refresh tick (100ms by
-  default). Display smoothing and cumulative accounting do no
-  per-sample allocation in the hot path beyond the ring snapshots the
-  renderers consume.
+- Sampling reads interface counters at the configured interval (100ms by
+  default). The sampler keeps a four-interval rate window; the UI handles
+  presentation and rendering separately.
 - Port enumeration runs only while the ports overlay is open (auto-refresh
   every 5s). Process enumeration runs once at startup for the hero
   "top talker" stat, on opening the processes overlay, and on `r` there.
@@ -568,10 +569,9 @@ on your own hardware.
 ## Privacy and security
 
 - **No telemetry.** The code contains no analytics, crash reporting, or
-  update checks. The only outbound connections flow ever makes are: the
-  optional latency probe (a TCP connect to port 443 of a target you
-  configured, off by default) and your browser, when you press `g`, `u`,
-  `x`, or `$` inside the TUI.
+  update checks. The only network activity initiated by flow is the optional latency
+  probe (a TCP connection to port 443 of a configured target, off by
+  default). Browser links open only when you use the related TUI shortcuts.
 - **Local files only.** `config.toml`, `stats.json` (daily totals), and any
   custom themes in your config directory. Nothing else is written, except
   snapshots when you press `s`.
