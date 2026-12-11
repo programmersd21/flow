@@ -329,7 +329,7 @@ for context-dependent behavior.
 | `t` | theme picker |
 | `i` / `I` | cycle interface / interface details |
 | `n` / `l` | processes by connections / open ports |
-| `p` | pause or resume sampling |
+| `p` | pause or resume the display |
 | `r` | reset peaks and totals (press twice, dashboard only); reload (inside processes, interface, and ports overlays) |
 | `w` | cycle graph time window (1m to 24h) |
 | `d` | filter download / upload display |
