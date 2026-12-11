@@ -24,7 +24,7 @@ including overlays. `h` (hide chrome) also works everywhere.
 | `i` | cycle network interface (the list refreshes for hot-plug) |
 | `I` | show interface details; `r` reloads while open |
 | `n` | processes by open connections; `r` reloads while open |
-| `l` | open ports: listening TCP and bound UDP, auto-refresh every 5s (see below) |
+| `l` | open ports: listening TCP and bound or connected UDP, auto-refresh every 5s (see below) |
 | `p` | pause or resume sampling (the display freezes; totals keep accounting) |
 | `r` | reset peaks and daily totals. Press twice within 2 seconds to confirm; `esc` cancels a pending reset |
 | `+` / `-` | faster / slower sampling refresh (also `=` / `_` and keypad `kp+` / `kp-`) |
