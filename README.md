@@ -176,9 +176,8 @@ built-in themes live, or drop a custom TOML theme into your config directory
 ### Customization
 
 - 21 built-in themes plus custom TOML themes, previewed live with `t`.
-- Settings menu (`o`): big-digit shading, waveform shading, live edge,
-  gridlines, reduced motion, bits/bytes, and ping. Changes
-  save to your config immediately.
+- Settings menu (`o`): big-digit shading, waveform shading, gridlines,
+  reduced motion, bits/bytes, and ping. Changes save to your config immediately.
 - Bits or bytes display (`b`), unit scale cycling (`c`), display filter
   (`d`: both, download only, upload only), pause (`p`), and clean-screenshot
   mode (`h`, hides headers and footers).
@@ -459,7 +458,9 @@ in [docs/integrations.md](docs/integrations.md).
 `atelier` is the default palette. The picker (`t`) includes `linear`,
 `nord`, `dracula`, `gruvbox`, `forest`, `monochrome`, `catppuccin`,
 `tokyo-night`, `rose-pine`, `kanagawa`, `ansi`, `one-dark`, `everforest`,
-`solarized`, `monokai`, `ayu`, and `github` (18 total). Moving in the picker
+`solarized`, `monokai`, `ayu`, `github`, `vesper`, `oxocarbon`,
+`rose-pine-moon`, and `flexoki` (21 picker themes). The `ansi` palette
+remains available as a CLI/config fallback but is not in the picker. Moving in the picker
 previews live; `enter` applies and saves, `esc` reverts. Older configs with
 `theme = "default"` still work and select `atelier`.
 
@@ -598,7 +599,7 @@ longer versions with diagnostic commands.
 | `flow: config: ...` warnings on stderr | Unknown or out-of-range keys were clamped to defaults. The message names the offending key; fix or remove it. |
 | Custom theme missing from the picker | flow re-reads the themes directory each time the picker opens. Check the file has a `name` (no control characters) and valid `#rrggbb` stops. |
 | `flow: template error: ...` (exit 2) | Bad `--format` template. It is compiled before sampling; fix the syntax or function name. |
-| Daily totals look wrong after a crash | Totals save on quit and on theme/settings changes. `flow --reset-history` clears them. |
+| Daily totals look wrong after a crash | Totals save on quit; an abrupt termination can lose bytes since the last save. `flow --reset-history` clears them. |
 
 ## Development and contributing
 
