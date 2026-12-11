@@ -5,7 +5,7 @@ schema, and the schema is stable: field names, types, and units do not
 change within a major version. Fields may be added; existing fields are
 never removed or repurposed.
 
-- `--once --json`: one object on stdout, then exit.
+- `--json` (or `--once --json`): one object on stdout, then exit.
 - `--json-stream`: one object per line (JSON Lines), continuously, until
   interrupted.
 
@@ -78,7 +78,7 @@ One-shot modes (`--once --json` included) are all-or-nothing:
 
 - Success: exit `0`, one JSON object on stdout.
 - No readable sample within the startup timeout (at least 3 seconds; the
-wait grows with `--refresh`):
+  wait grows with `--refresh`):
   exit `1`, nothing on stdout, and a diagnostic on stderr naming the
   interface and listing the available ones.
 - Template/flag errors exit `2` (see `--format` in
