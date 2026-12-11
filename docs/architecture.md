@@ -10,7 +10,7 @@ cmd/flow/            flag parsing, one-shot modes, process wiring
 internal/
   animate/           spring dynamics for value animation
   collector/         per-OS interface counters and auto-selection
-  sampler/           counter deltas -> smoothed rates
+  sampler/           counter deltas -> windowed rates
   history/           sample rings, daily totals, persistence
   ping/              optional TCP latency probes
   processes/         per-process socket enumeration
