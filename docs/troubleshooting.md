@@ -64,8 +64,9 @@ enabled = true
 
 or set a custom `ping_target`. A probe is a TCP connect to port 443 with a
 2 second timeout, repeated every 5 seconds. `timeout` means the target did
-not answer in time (firewall, captive portal, no route); `measuring` means
-no probe has completed yet. A failed probe is never displayed as `0ms`.
+not answer in time (firewall, captive portal, no route); `failed` means a
+non-timeout connection error; `measuring` means no probe has completed yet.
+A failed probe is never displayed as `0ms`.
 See [configuration](configuration.md#latency) for target resolution order.
 
 ## Processes show `?`; ports lack names or say permissions are limited
