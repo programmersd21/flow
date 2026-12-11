@@ -86,9 +86,8 @@ waveform has a smooth interpolated crest instead of a staircase.
 
 `DrawAreaFill` walks each of the 2*W dot columns, interpolates the sample
 at that position with a clamped Catmull-Rom spline, and fills from the
-baseline outward. `ColorGradient` then assigns a color per **row band**
-rather than per cell: per-cell coloring produced vertical striping
-artifacts, while horizontal bands read as a smooth gradient.
+baseline outward. `ColorGradient` selects a color for each non-empty cell
+from that cell's furthest lit dot, so adjacent cells in one row can differ.
 
 The mirrored view renders two half-canvases sharing a centre axis:
 download fills upward from the axis, upload fills downward. Mini shares the
@@ -168,7 +167,9 @@ swallows keys and dashboard shortcuts never fire behind it. `ctrl+c` and
 `h` are checked before every overlay, so quit and chrome toggling work
 from any screen. Theme selection previews update the active palette while
 the picker is open; accepting saves the selection, while cancelling restores
-the previous palette.
+the previous palette. If the active custom theme file was removed before
+the picker opened, the reload selects the fallback palette, which remains
+active when the picker is cancelled.
 
 Sampler restarts (interface switch, refresh-rate change) bump a
 generation counter. Samples and waits carry the generation they started
