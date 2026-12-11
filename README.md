@@ -81,35 +81,10 @@ file, and the whole interface is keyboard driven.
 
 ## Showcase
 
-The default palette is `atelier`. Press `t` inside flow to preview all 21
-built-in themes live, or drop a custom TOML theme into your config directory
-(see [Themes and configuration](#themes-and-configuration)).
-
-| theme | preview |
-|:--:|:--|
-| catppuccin | ![flow with the catppuccin theme](assets/catppuccin.png) |
-| everforest | ![flow with the everforest theme](assets/everforest.png) |
-| nord | ![flow with the nord theme](assets/nord.png) |
-
-### Inside the TUI
-
-**settings menu (`o`):** every toggle saved to your config as you go:
-
-<p align="center">
-  <img src="assets/settings.png" alt="flow settings menu with big-digit shading, waveform shading, gridlines, reduced motion, bits/bytes, and ping toggles" width="640">
-</p>
-
-**theme picker (`t`):** live preview as you move, `enter` applies:
-
-<p align="center">
-  <img src="assets/themes.png" alt="flow theme picker listing all 21 built-in themes with download and upload color swatches" width="640">
-</p>
-
-**open ports (`l`):** listening TCP and bound/connected UDP, here filtered to port 5353:
-
-<p align="center">
-  <img src="assets/ports.png" alt="flow open ports overlay filtered to port 5353 showing protocol, address, state, scope, and owning process" width="640">
-</p>
+The demo above shows the current interface, including the hero and compact
+layouts, theme picker, settings, open ports, and JSON output. Press `t` to
+preview the 21 built-in themes, or add a custom TOML palette (see
+[Themes and configuration](#themes-and-configuration)).
 
 ## Features
 
@@ -198,8 +173,6 @@ built-in themes live, or drop a custom TOML theme into your config directory
 ```sh
 flow
 ```
-
-![demo](assets/hero.png)
 
 That is the whole setup. flow creates a config file on first run (see
 [Themes and configuration](#themes-and-configuration)) and starts in the
@@ -340,10 +313,6 @@ Overlays (each keeps keyboard focus until closed with `esc` or `q`):
 On narrow or short terminals flow steps down to smaller layouts (and
 finally to tiny) instead of overflowing.
 
-<p align="center">
-  <img src="assets/compact.png" alt="flow compact view with dense numeric rates, trends, and peaks" width="460">
-  <img src="assets/mini.png" alt="flow mini view with waveform and one-line rates" width="460">
-</p>
 
 ## Keyboard shortcuts
 
