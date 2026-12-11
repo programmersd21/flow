@@ -5,7 +5,7 @@ that still live outside this repository (Homebrew tap, AUR).
 
 ## cutting a release
 
-1. Bump `VERSION` (the single source of truth, currently `1.1.0`) and
+1. Bump `VERSION` (the single source of truth, currently `1.2.0`) and
    update `package.nix` to match: its `version` field is hardcoded, and
    `vendorHash` must be refreshed for the new module graph. `nix build
    .#flow` fails with the correct hash in its error output when the stored
@@ -100,19 +100,20 @@ verification, Linux amd64): `make check`, `make smoke`, `make cross`
 (all six targets), `go test -race ./...`, short fuzz runs on the UI,
 render, and theme targets, `govulncheck ./...` (clean), and
 `nix build .#flow` all pass. macOS/Windows test jobs run in CI only.
-Release-side facts below are unchanged from v0.4.4:
+Release-side status for v1.2.0:
 
+- **GitHub release:** published on 2026-12-10 with six platform archives
+  (Linux, macOS, and Windows on amd64 and arm64) plus `checksums.txt`.
+- **Homebrew:** not independently verified for v1.2.0. Check
+  `programmersd21/homebrew-flow` and confirm the formula version and source
+  checksums before describing the tap as current.
+- **AUR:** not independently verified for v1.2.0. The package is maintained
+  outside this repository; check the published `flow-network-monitor-bin`
+  version and compare its architecture-specific checksums with the release
+  assets before describing it as current.
 
-
-- v0.4.4 GitHub release: verified (six platform archives plus
-  `checksums.txt`).
-- v0.4.4 Homebrew formula: verified in `programmersd21/homebrew-flow`
-  (`Formula/flow.rb`). Automatic `brews` publishing has been exercised
-  end-to-end by the release workflow.
-- v0.4.4 AUR package: `flow-network-monitor-bin` at 0.4.4, checksums
-  matching the GitHub release assets; maintained outside this repository.
-
-Update this section when a release changes any of those facts.
+The v0.4.4 package checks recorded in the previous release documentation
+are historical and must not be presented as current v1.2.0 status.
 
 ## retrying a release
 
