@@ -592,7 +592,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "ctrl+c" {
 		m.shutdownSampler()
 		if m.tracker != nil && m.cfg.HistoryEnabled() {
-			_ = m.tracker.Save()
+			if err := m.tracker.Save(); err != nil {
+			m.err = fmt.Errorf("history: could not save daily totals: %w", err)
+		}
 		}
 		return m, tea.Quit
 	}
@@ -788,7 +790,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Quit):
 		m.shutdownSampler()
 		if m.tracker != nil && m.cfg.HistoryEnabled() {
-			_ = m.tracker.Save()
+			if err := m.tracker.Save(); err != nil {
+			m.err = fmt.Errorf("history: could not save daily totals: %w", err)
+		}
 		}
 		return m, tea.Quit
 
@@ -1436,7 +1440,9 @@ func portsTick(gen uint64) tea.Cmd {
 func loadTracker(enabled bool) *history.Tracker {
 	t := history.NewTracker()
 	if enabled {
-		_ = t.Load()
+		if err := t.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintf(os.Stderr, "flow: history: could not load daily totals; preserving the stats file: %v\n", err)
+		}
 	}
 	return t
 }

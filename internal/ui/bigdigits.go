@@ -102,8 +102,8 @@ func splitHeroNumber(val float64, bits bool) (string, string) {
 	}
 
 	ui := 0
-	for val >= 1000 && ui < len(units)-1 {
-		val /= 1000
+	for val >= 1024 && ui < len(units)-1 {
+		val /= 1024
 		ui++
 	}
 

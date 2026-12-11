@@ -47,7 +47,7 @@ Other environment variables flow consults:
 | `history` | int | `60` | samples kept per ring, multiplied by 4 in the UI. The ring is sized to retain at least about an hour at the default refresh. |
 | `theme` | string | `"atelier"` | palette name; `"default"` is accepted and selects `atelier`. See [themes](themes.md). |
 | `unit` | string | `"auto"` | hero number scale: `auto`, `kb`, `mb`, or `gb`. |
-| `interface` | string | `"auto"` | `auto` picks the busiest non-virtual interface by current rate, or name one (`"wlan0"`). |
+| `interface` | string | `"auto"` | `auto` selects a busy non-virtual interface from observed rates. At startup it uses lifetime counters until rate samples exist; afterward it switches only when another interface exceeds the current rate by more than 3x and at least 8 KiB/s, while the current interface still has a valid rate. If it disappears or its counter resets, the highest-rate remaining interface is selected without those thresholds. This hysteresis avoids flapping. Or name one (`"wlan0"`). |
 | `no_color` | bool | `false` | disable all ANSI color. |
 | `bits` | bool | `false` | show bits/sec instead of bytes/sec everywhere. |
 | `ping_target` | string | `""` | legacy single latency target. A non-empty custom host enables probes (see [latency](#latency)). |
@@ -136,10 +136,11 @@ With nothing configured, no probes run and the header shows no latency.
 - The section is named `[storage]`, not `[history]`, because the flat key
   `history = <int>` already exists and a TOML table and a scalar cannot
   share a name.
-- Running two instances at once is supported for statistics: each save
-  merges only the bytes recorded since that instance loaded, so neither
-  instance's traffic is discarded. Config saves are last-writer-wins, so
-  avoid changing settings in two instances at the same time.
+- Statistics saves merge each instance's bytes recorded since it loaded,
+  provided saves happen sequentially. Saves are atomic, but there is no
+  cross-process lock: near-simultaneous saves can race and one instance's
+  update can be lost. Config saves are last-writer-wins, so avoid changing
+  settings in two instances at the same time.
 - Saving happens when you apply a theme in the picker or toggle a setting
   in the `o` menu. The write is atomic (unique temp file, fsync, rename),
   so concurrent instances cannot corrupt the file.

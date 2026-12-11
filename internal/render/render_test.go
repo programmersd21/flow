@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+func TestNewCanvasRejectsOverflowingDimensions(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	c := NewCanvas(maxInt, maxInt)
+	if c.W != 1 || c.H != 1 {
+		t.Fatalf("oversized canvas = %dx%d, want 1x1 fallback", c.W, c.H)
+	}
+}
+
+func TestParseRGBRejectsInvalidHex(t *testing.T) {
+	if _, _, _, ok := parseRGB("#gggggg"); ok {
+		t.Fatal("parseRGB accepted invalid hex")
+	}
+	if r, g, b, ok := parseRGB("#123456"); !ok || r != 0x12 || g != 0x34 || b != 0x56 {
+		t.Fatalf("parseRGB valid hex = %02x%02x%02x, %v", r, g, b, ok)
+	}
+}
+
 func TestCanvasBrailleEncoding(t *testing.T) {
 	c := NewCanvas(2, 1)
 

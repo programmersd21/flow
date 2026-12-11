@@ -54,8 +54,8 @@ release:
     **see ur network breathe!**
 
 # Formula publishing is intentionally kept for Linuxbrew and macOS:
-# `brew install programmersd21/flow/flow` is the documented path and is
-# verified at v0.4.3. GoReleaser marks `brews` as soft-deprecated in favor of
+# `brew install programmersd21/flow/flow` is the documented path and was
+# verified against the v1.2.0 formula and release checksums. GoReleaser marks `brews` as soft-deprecated in favor of
 # `homebrew_casks`; moving to Casks requires restructuring the tap (Casks/
 # plus tap_migrations.json) and would change the install command, so it is a
 # separately tested migration rather than a release-config rename.

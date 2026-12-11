@@ -108,9 +108,9 @@ Release-side status for v1.2.0:
 
 - **GitHub release:** published on 2026-12-10 with six platform archives
   (Linux, macOS, and Windows on amd64 and arm64) plus `checksums.txt`.
-- **Homebrew:** not independently verified for v1.2.0. Check
-  `programmersd21/homebrew-flow` and confirm the formula version and source
-  checksums before describing the tap as current.
+- **Homebrew:** verified for v1.2.0. `programmersd21/homebrew-flow`
+  publishes version `1.2.0`, and the four macOS/Linux archive checksums in
+  `Formula/flow.rb` match the corresponding GitHub release asset digests.
 - **AUR:** not independently verified for v1.2.0. The package is maintained
   outside this repository; check the published `flow-network-monitor-bin`
   version and compare its architecture-specific checksums with the release
