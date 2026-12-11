@@ -592,7 +592,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "ctrl+c" {
 		m.shutdownSampler()
 		if m.tracker != nil && m.cfg.HistoryEnabled() {
-			_ = m.tracker.Save()
+			if err := m.tracker.Save(); err != nil {
+			m.err = fmt.Errorf("history: could not save daily totals: %w", err)
+		}
 		}
 		return m, tea.Quit
 	}
@@ -788,7 +790,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Quit):
 		m.shutdownSampler()
 		if m.tracker != nil && m.cfg.HistoryEnabled() {
-			_ = m.tracker.Save()
+			if err := m.tracker.Save(); err != nil {
+			m.err = fmt.Errorf("history: could not save daily totals: %w", err)
+		}
 		}
 		return m, tea.Quit
 
