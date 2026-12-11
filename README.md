@@ -240,6 +240,10 @@ brew tap programmersd21/flow
 brew install flow
 ```
 
+The formula lives in a separate repository and can lag behind the latest
+GitHub release. Check `brew info flow` for the packaged version before
+assuming it matches the latest release.
+
 or in one command:
 
 ```sh
@@ -427,7 +431,7 @@ available interfaces:
 ```json
 {
   "status": "ok",
-  "timestamp": "2026-10-04T12:00:00Z",
+  "timestamp": "2026-12-11T12:00:00Z",
   "interface": "wlan0",
   "download_bps": 2410000,
   "upload_bps": 195000,
