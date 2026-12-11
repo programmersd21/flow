@@ -257,8 +257,8 @@ Update with `nix profile upgrade flow`. The flake also provides
 go install github.com/programmersd21/flow/cmd/flow@latest
 ```
 
-This puts `flow` in your Go bin directory (`$(go env GOPATH)/bin`). Make
-sure that directory is on your `PATH`. Update by re-running the command.
+This puts `flow` in `GOBIN` when set, otherwise in `$(go env GOPATH)/bin`.
+Make sure the chosen directory is on your `PATH`. Update by re-running the command.
 `--version` reports the module version for these builds.
 
 ### Prebuilt binaries
