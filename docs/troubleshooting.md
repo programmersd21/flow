@@ -25,12 +25,11 @@ restart.
 
 ## Rates stuck at 0 B/s, or traffic looks wrong
 
-- **Wrong interface.** `auto` follows the busiest physical link by current
-  rate. If your test traffic runs over a second adapter, pin it:
-  `flow --interface wlan0`. Loopback and virtual bridges (docker, br-,
-  veth, tun/tap, wg) are excluded from auto selection on purpose.
-- **Paused.** Pressing `p` freezes the display. Totals keep accounting in
-  the background, so the first sample after unpausing covers the gap.
+- **Wrong interface.** `auto` follows the busiest eligible interface by
+  current rate. Known virtual interfaces are excluded. If your test traffic
+  runs over a second adapter, pin it: `flow --interface wlan0`.
+- **Paused.** Pressing `p` freezes the display, but sampling and daily
+  totals continue in the background.
 - **Startup.** The sampler reads an initial counter snapshot before its
   first tick. The first emitted sample already contains a rate delta; give
   the display another tick if the initial value looks unsettled.
@@ -108,8 +107,8 @@ character set changes.
 
 Load-time validation speaking up. Each warning names the offending value,
 for example an unknown key, `graph.smoothing` outside 0 to 1, or an
-unrecognized `graph.window`. The bad value was clamped to its default and
-flow kept running. Fix the named key in `config.toml` to silence it.
+unrecognized `graph.window`. Invalid values are clamped to defaults; unknown keys are ignored. Flow
+keeps running. Fix or remove the named key in `config.toml` to silence it.
 Note `latency.method = "icmp"` warns by design: measurement is over TCP.
 
 ## Custom theme does not appear
@@ -155,7 +154,8 @@ the last save. Check:
 - `FLOW_DATA` pointing somewhere unexpected splits your history across
   directories. Unset it to check.
 - Clear them deliberately with `flow --reset-history`, or press `r` twice
-  in the TUI (resets peaks and totals for the session and the file).
+  in the TUI (resets session peaks and totals; the cleared totals are saved
+when flow quits).
 
 ## Terminal too small, or layout looks broken
 
@@ -167,7 +167,8 @@ looks garbled after a resize storm, `q` and relaunch clears the frame;
 
 ## `flow` command not found after installing
 
-- **Go install:** `$(go env GOPATH)/bin` must be on your `PATH`.
+- **Go install:** `GOBIN` if set, otherwise `$(go env GOPATH)/bin`, must
+  be on your `PATH`.
 - **make install:** uses `~/.local/bin` when it is already on `PATH`,
   otherwise Go's bin directory. Pass `PREFIX=/usr/local` for a system path,
   or run `make uninstall` to remove a source install.
