@@ -69,10 +69,10 @@ func (t *Tracker) toStatsData() statsData {
 	return data
 }
 
-func (t *Tracker) mergedWithDisk() *Tracker {
+func (t *Tracker) mergedWithDisk() (*Tracker, error) {
 	disk := NewTracker()
 	if err := disk.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return t
+		return nil, err
 	}
 	out := NewTracker()
 	names := map[string]bool{}
@@ -100,7 +100,7 @@ func (t *Tracker) mergedWithDisk() *Tracker {
 		}
 	}
 
-	return out
+	return out, nil
 }
 
 func (t *Tracker) Save() error {
@@ -117,7 +117,10 @@ func (t *Tracker) Save() error {
 	t.rollDay()
 	data := t.toStatsData()
 	if t.hasBase {
-		merged := t.mergedWithDisk()
+		merged, err := t.mergedWithDisk()
+		if err != nil {
+			return fmt.Errorf("history: refusing to overwrite unreadable stats file: %w", err)
+		}
 		data = merged.toStatsData()
 
 		t.TodayDown, t.TodayUp = merged.TodayDown, merged.TodayUp
