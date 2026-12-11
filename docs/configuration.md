@@ -104,7 +104,8 @@ Resolution order for the active target:
 
 1. a custom `ping_target` (anything other than `1.1.1.1`) beats a
    `targets` list holding only `1.1.1.1`,
-2. otherwise `targets` is used while enabled,
+2. otherwise a custom `targets` list is used even when `enabled` is false;
+   a single default-only target is used when enabled,
 3. otherwise a custom `ping_target` enables probes on its own,
 4. otherwise `enabled = true` falls back to `1.1.1.1`.
 
