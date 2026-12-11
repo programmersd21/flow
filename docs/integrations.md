@@ -27,8 +27,13 @@ set -g status-right '#(flow --format "{{.Down}} / {{.Up}}" --width 28 --no-color
 ## polybar
 
 ```ini
-modules-right += flow
-flow = flow --format '{{.Down}} ↓  {{.Up}} ↑' --no-color
+; add to your [bar/main] section
+modules-right = flow
+
+[module/flow]
+type = custom/script
+exec = flow --format '{{.Down}} ↓  {{.Up}} ↑' --no-color
+interval = 1
 ```
 
 One shot per poll. (`--json-stream` never exits, so it is for pipes, not
@@ -38,21 +43,26 @@ poll-based modules.)
 
 ```json
 {
-  "modules-right": {
-    "custom/flow": {
-      "exec": "flow --format '{{.Down}} ↓ {{.Up}} ↑' --no-color",
-      "interval": 1
-    }
+  "modules-right": ["custom/flow"],
+  "custom/flow": {
+    "exec": "flow --format '{{.Down}} ↓ {{.Up}} ↑' --no-color",
+    "interval": 1
   }
 }
 ```
 
 ## sketchybar
 
-```bash
+```sh
+mkdir -p ~/.config/sketchybar
+cat > ~/.config/sketchybar/flow.sh <<'EOF'
+#!/bin/sh
+flow --format '↓ {{.Down}}  ↑ {{.Up}}' --no-color
+EOF
+chmod +x ~/.config/sketchybar/flow.sh
+
 sketchybar --add item flow right \
-  --set flow script="flow --format '↓ {{.Down}}  ↑ {{.Up}}' --no-color" \
-               update_freq=2
+  --set flow script="$HOME/.config/sketchybar/flow.sh" update_freq=2
 ```
 
 ## i3blocks
