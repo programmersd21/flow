@@ -51,7 +51,7 @@ Other environment variables flow consults:
 | `no_color` | bool | `false` | disable all ANSI color. |
 | `bits` | bool | `false` | show bits/sec instead of bytes/sec everywhere. |
 | `ping_target` | string | `""` | legacy single latency target. A non-empty custom host enables probes (see [latency](#latency)). |
-| `no_anim` | bool | `false` | reduced motion: no launch sequence or pulse. |
+| `no_anim` | bool | `false` | disable animations and motion effects. |
 | `view` | string | `""` (unset) | legacy flat form of `[ui] view`. When set, it wins over the section form (see Notes). |
 | `window_secs` | int | `0` (unset) | legacy seconds form of `[graph] window`. When positive, it wins over the section form. |
 
