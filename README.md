@@ -585,7 +585,7 @@ make cross        # all six release targets, CGO-free
 make bench        # sampler and view benchmarks
 make fuzz         # short fuzz runs for the layout/formatting targets
 make demo         # regenerate assets/demo.gif (needs vhs and ttyd)
-make docs-check   # verify internal documentation links and anchors
+make docs-check   # verify internal links, heading anchors, and local images
 ```
 
 `make check` is the same gate CI runs, including the pinned golangci-lint
