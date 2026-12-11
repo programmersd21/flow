@@ -109,8 +109,8 @@ flow --format '↓{{.Down}} {{spark .DownSamples}} ↑{{.Up}}' --width 32 --no-c
 ## Notes
 
 - `--refresh` controls how often values update; the default is `100ms`.
-  One-shot modes take two samples (baseline plus delta), so they take
-  roughly two ticks plus startup.
+  One-shot modes wait for two emitted samples, so they take roughly two
+  sampling intervals plus startup.
 - `--interface <name>` pins a specific interface, which avoids surprises
   on machines with many virtual adapters (docker, vboxnet, tailscale).
 - `--bits` switches the preformatted `.Down`/`.Up` strings (and the
