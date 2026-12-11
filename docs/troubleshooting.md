@@ -47,7 +47,7 @@ everywhere: `ctrl+c` quits, and `h` toggles chrome. In the ports overlay,
 note that `s` sorts instead of exporting, and typed characters go to the
 filter while filter mode (`/`) is active.
 
-## Latency shows `measuring` or `timeout`
+## Latency shows `measuring`, `timeout`, or `failed`
 
 Probes are off by default. Enable them with one of these options:
 
