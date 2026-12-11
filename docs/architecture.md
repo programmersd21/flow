@@ -86,7 +86,7 @@ waveform has a smooth interpolated crest instead of a staircase.
 
 `DrawAreaFill` walks each of the 2*W dot columns, interpolates the sample
 at that position with a clamped Catmull-Rom spline, and fills from the
-baseline outward. `ColorRows` then assigns a color per **row band**
+baseline outward. `ColorGradient` then assigns a color per **row band**
 rather than per cell: per-cell coloring produced vertical striping
 artifacts, while horizontal bands read as a smooth gradient.
 
