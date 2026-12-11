@@ -45,7 +45,7 @@ func settingsItems() []settingItem {
 		},
 		{
 			name: "reduced motion",
-			desc: "disable launch, pulse and ripple",
+			desc: "disable launch animation and rate/peak pulses",
 			get:  func(m Model) bool { return m.noAnim },
 			set: func(m *Model, on bool) {
 				m.noAnim = on
