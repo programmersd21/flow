@@ -58,6 +58,40 @@ func TestSavePreservesUnreadableStatsFile(t *testing.T) {
 	}
 }
 
+func TestSavePreservesStatsCorruptedAfterLoad(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FLOW_DATA", dir)
+
+	first := NewTracker()
+	first.RecordBytesFor("eth0", 0, 0, 100, 50)
+	if err := first.Save(); err != nil {
+		t.Fatalf("initial save: %v", err)
+	}
+
+	tr := NewTracker()
+	if err := tr.Load(); err != nil {
+		t.Fatalf("initial load: %v", err)
+	}
+
+	path := filepath.Join(dir, "flow", "stats.json")
+	corrupt := []byte("{broken")
+	if err := os.WriteFile(path, corrupt, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tr.RecordBytesFor("eth0", 0, 0, 10, 5)
+	if err := tr.Save(); err == nil {
+		t.Fatal("Save overwrote stats that became unreadable after Load")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(corrupt) {
+		t.Fatalf("stats file changed after failed merge: %q", got)
+	}
+}
+
 func TestSaveMergesConcurrentInstances(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FLOW_DATA", filepath.Dir(dir))
