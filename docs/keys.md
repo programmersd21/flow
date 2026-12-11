@@ -54,7 +54,7 @@ written to your config file immediately.
 | big-digit shading | off | graded hero numbers; off keeps them one flat color |
 | waveform shading | on | vertical gradient inside the graph |
 | gridlines | on | faint midpoint rule in empty graph space |
-| reduced motion | off | disables launch animation, pulses, and ripple |
+| reduced motion | off | disables animations and motion effects |
 | bits / bytes | off | unit mode for every readout |
 | ping | off | latency probes against the configured target |
 
