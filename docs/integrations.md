@@ -93,7 +93,7 @@ Functions:
 | `bits <bps>` | same, in bits per second |
 | `bytes <n>` | byte count as a human string (`16.9 MB` style) |
 | `pad <n> <s>` | pad or truncate `s` to `n` terminal cells; non-positive `n` yields empty |
-| `color <name> <s>` | wrap `s` in an ANSI color (`red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, `dim`, `bold`); suppressed under `NO_COLOR` |
+| `color <name> <s>` | wrap `s` in an ANSI color (`red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, `dim`, `bold`); suppressed under `NO_COLOR` or `TERM=dumb` (and by `--no-color`) |
 | `spark <samples>` | block sparkline (lowest to full block); negative and NaN samples clamp to the lowest block |
 
 `--width` pads or truncates each rendered line to exactly that many
