@@ -14,7 +14,7 @@ never removed or repurposed.
 ```json
 {
   "status": "ok",
-  "timestamp": "2026-12-11T12:00:00Z",
+  "timestamp": "2026-12-11T05:30:00Z",
   "interface": "wlan0",
   "download_bps": 2410000,
   "upload_bps": 195000,
