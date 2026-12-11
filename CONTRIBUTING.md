@@ -19,7 +19,7 @@ make build
 Run `make check` before opening a PR. It runs formatting checks, `go vet`, the
 pinned golangci-lint, tests, race tests, and a build. Run `make smoke` for CLI
 changes, `make cross` to check the six CGO-free release targets, and
-`make docs-check` when changing documentation links or headings.
+`make docs-check` when changing documentation links, headings, or local images.
 
 Other useful targets: `make dev-check` (fmt, vet, tests, build; skips the
 linter), `make bench`, and `make fuzz` (short fuzz runs over the layout and
