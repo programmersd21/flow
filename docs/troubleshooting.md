@@ -31,8 +31,9 @@ restart.
   veth, tun/tap, wg) are excluded from auto selection on purpose.
 - **Paused.** Pressing `p` freezes the display. Totals keep accounting in
   the background, so the first sample after unpausing covers the gap.
-- **First sample.** The first tick only establishes the counter baseline;
-  rates appear from the second tick on.
+- **Startup.** The sampler reads an initial counter snapshot before its
+  first tick. The first emitted sample already contains a rate delta; give
+  the display another tick if the initial value looks unsettled.
 - **Tiny background traffic on an idle link.** That is real: background
   chatter on the selected interface. It is not flow inventing numbers,
   The compact sparkline renderer suppresses samples below 64 B/s; the main
