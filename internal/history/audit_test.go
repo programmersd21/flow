@@ -27,6 +27,37 @@ func TestLoadRejectsTrailingData(t *testing.T) {
 	}
 }
 
+func TestSavePreservesUnreadableStatsFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FLOW_DATA", dir)
+
+	path := filepath.Join(dir, "flow", "stats.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	original := []byte(`{"today_down":100,"today_up":50,"year":2026,"month":1,"day":2}GARBAGE`)
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tr := NewTracker()
+	if err := tr.Load(); err == nil {
+		t.Fatal("Load accepted malformed stats data")
+	}
+	tr.RecordBytesFor("eth0", 0, 0, 10, 5)
+	if err := tr.Save(); err == nil {
+		t.Fatal("Save overwrote an unreadable stats file")
+	}
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(original) {
+		t.Fatalf("stats file changed after failed Load: %q", got)
+	}
+}
+
 func TestSaveMergesConcurrentInstances(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FLOW_DATA", filepath.Dir(dir))
