@@ -162,8 +162,8 @@ built-in themes live, or drop a custom TOML theme into your config directory
 
 ### History
 
-- Session peaks and daily totals, persisted to `stats.json` and restored on
-  the next launch. Totals accumulate from non-overlapping counter deltas
+- Session peaks stay in memory; daily totals persist to `stats.json` and
+  are restored on the next launch. Totals accumulate from non-overlapping counter deltas
   observed while flow is running, attributed per interface and summed for
   display, so dropped display samples, interface switches, and pauses do
   not lose or double-count traffic. Traffic that flows while flow is not
@@ -244,7 +244,7 @@ The formula lives in a separate repository and can lag behind the latest
 GitHub release. Check `brew info flow` for the packaged version before
 assuming it matches the latest release.
 
-or in one command:
+Or install without adding the tap first:
 
 ```sh
 brew install programmersd21/flow/flow
@@ -465,8 +465,8 @@ palettes: `linear`, `nord`, `dracula`, `gruvbox`, `forest`, `monochrome`,
 `catppuccin`, `tokyo-night`, `rose-pine`, `kanagawa`, `one-dark`,
 `everforest`, `solarized`, `monokai`, `ayu`, `github`, `vesper`,
 `oxocarbon`, `rose-pine-moon`, and `flexoki`, plus `atelier`. The `ansi`
-palette remains available as a fallback, but is not in the picker. Moving in the picker
-previews live; `enter` applies and saves, `esc` reverts. Older configs with
+palette remains available as a fallback, but is not in the picker. Moving
+in the picker previews live; `enter` applies and saves, `esc` reverts. Older configs with
 `theme = "default"` still work and select `atelier`.
 
 Custom themes are TOML files in the `themes/` subdirectory of your config
