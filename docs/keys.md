@@ -53,8 +53,6 @@ written to your config file immediately.
 | ------- | :-----: | ------ |
 | big-digit shading | off | graded hero numbers; off keeps them one flat color |
 | waveform shading | on | vertical gradient inside the graph |
-| live edge | on | soft shading where new samples enter |
-| burst ripple | on | traveling highlight on traffic spikes |
 | gridlines | on | faint midpoint rule in empty graph space |
 | reduced motion | off | disables launch animation, pulses, and ripple |
 | bits / bytes | off | unit mode for every readout |
