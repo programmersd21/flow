@@ -96,6 +96,9 @@ func (t *Tracker) rollDay() {
 	t.TodayDown = 0
 	t.TodayUp = 0
 	t.ByInterface = make(map[string]InterfaceTotals)
+	t.baseDown = 0
+	t.baseUp = 0
+	t.baseIfaces = make(map[string]InterfaceTotals)
 	t.Year = y
 	t.Month = m
 	t.Day = d
