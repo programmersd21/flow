@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-
 func TestNewCanvasRejectsOverflowingDimensions(t *testing.T) {
 	maxInt := int(^uint(0) >> 1)
 	c := NewCanvas(maxInt, maxInt)
