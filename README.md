@@ -180,7 +180,7 @@ built-in themes live, or drop a custom TOML theme into your config directory
   reduced motion, bits/bytes, and ping. Changes
   save to your config immediately.
 - Bits or bytes display (`b`), unit scale cycling (`c`), display filter
-  (`d`: both, download only, upload only), pause (`p`), and clean-screenshot
+  (`d`: both, download only, upload only), display pause (`p`), and clean-screenshot
   mode (`h`, hides headers and footers).
 - Snapshot export (`s`) writes the current frame as `.ansi` and `.txt`.
 
