@@ -35,9 +35,9 @@ restart.
   first tick. The first emitted sample already contains a rate delta; give
   the display another tick if the initial value looks unsettled.
 - **Tiny background traffic on an idle link.** That is real: background
-  chatter on the selected interface. It is not flow inventing numbers,
-  The compact sparkline renderer suppresses samples below 64 B/s; the main
-waveform uses its own graph scaling.
+  chatter on the selected interface, not a value flow invents. The compact
+  sparkline renderer suppresses samples below 64 B/s; the main waveform
+  uses its own graph scaling.
 
 ## Keys seem to do nothing
 
