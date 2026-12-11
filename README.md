@@ -61,7 +61,7 @@ open ports are one keypress away.
 Most network monitors answer "how much traffic?"
 
 flow is interested in the
-shape of the traffic. A flat line, a sawtooth of retransmits, a burst that
+shape of the traffic. A flat line, a sawtooth of repeated bursts, a spike that
 arrives every minute: you can see those at a glance, which makes flow handy
 when something on your network feels off and you want to watch it happen
 without opening a packet capture.
@@ -568,7 +568,7 @@ longer versions with diagnostic commands.
 | `flow: config: ...` warnings on stderr | Unknown or out-of-range keys were clamped to defaults. The message names the offending key; fix or remove it. |
 | Custom theme missing from the picker | flow re-reads the themes directory each time the picker opens. Check the file has a `name` (no control characters) and valid `#rrggbb` stops. |
 | `flow: template error: ...` (exit 2) | Bad `--format` template. It is compiled before sampling; fix the syntax or function name. |
-| Daily totals look wrong after a crash | Totals save on quit and on theme/settings changes. `flow --reset-history` clears them. |
+| Daily totals look wrong after a crash | Totals save when flow quits; a forced termination can lose the current session's unsaved totals. `flow --reset-history` clears them. |
 
 ## Development and contributing
 
