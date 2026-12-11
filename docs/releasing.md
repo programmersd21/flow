@@ -13,7 +13,8 @@ that still live outside this repository (Homebrew tap, AUR).
    hash fails loudly before release.
 2. Write the `CHANGELOG.md` entry for the new version.
 3. Update the version mentions in `CONTRIBUTING.md` if they name one.
-4. Run local checks: `make check`, `make smoke`, `make cross`.
+4. Run local checks: `make check`, `make smoke`, `make cross`, and
+   `make docs-check`.
 5. Commit and push to `main`. Pushing a `VERSION` change triggers the
    release workflow; it can also be started manually from GitHub Actions.
 
@@ -69,9 +70,9 @@ cannot be automated from here.
 
 ## AUR package
 
-`flow-network-monitor-bin` is maintained by Rafael Dominiquini, not by this
-repository. There is no AUR token in GitHub Actions and this project does
-not push to the AUR automatically. Its `PKGBUILD` downloads the released
+`flow-network-monitor-bin` is maintained outside this repository. There
+is no AUR token in GitHub Actions and this project does not push to the
+AUR automatically. Its `PKGBUILD` downloads the released
 Linux archives and verifies their checksums.
 
 When a new release is published, the AUR maintainer updates:
