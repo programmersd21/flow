@@ -457,7 +457,7 @@ in [docs/integrations.md](docs/integrations.md).
 
 `atelier` is the default palette. The picker (`t`) includes `linear`,
 `nord`, `dracula`, `gruvbox`, `forest`, `monochrome`, `catppuccin`,
-`tokyo-night`, `rose-pine`, `kanagawa`, `ansi`, `one-dark`, `everforest`,
+`tokyo-night`, `rose-pine`, `kanagawa`, `one-dark`, `everforest`,
 `solarized`, `monokai`, `ayu`, `github`, `vesper`, `oxocarbon`,
 `rose-pine-moon`, and `flexoki` (21 picker themes). The `ansi` palette
 remains available as a CLI/config fallback but is not in the picker. Moving in the picker
