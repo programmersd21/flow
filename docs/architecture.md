@@ -41,8 +41,8 @@ collector ──► sampler ──► Sample{DownBps, UpBps, DownTotal, UpTotal}
                      (display only)                  hero waveform    stats row
 ```
 
-Rates come from counter deltas over a four-slot sliding window (about one
-second at the default 100ms refresh), so a single dropped read does not
+Rates come from counter deltas over a four-slot sliding window (about
+400ms at the default 100ms refresh), so a single dropped read does not
 spike the graph. The sampler reports a failed read on the same channel as
 samples and retries on the next tick; the UI keeps the last good frame,
 surfaces a toast that expires after about 1.5 seconds, and clears its
