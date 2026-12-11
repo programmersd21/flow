@@ -561,7 +561,7 @@ longer versions with diagnostic commands.
 | symptom | likely cause and fix |
 |:--|:--|
 | `interface "x" not found` | The name does not exist. The error lists available interfaces; retry with one of those, or drop `--interface` to use `auto`. |
-| Rates stuck at `0 B/s` | Wrong interface in `auto` (pin one with `--interface`), paused with `p`, or the first sample has no baseline yet (wait one tick). |
+| Rates stuck at `0 B/s` | Wrong interface in `auto` (pin one with `--interface`), paused with `p`, or the first rate has not arrived yet (wait one tick). |
 | `ping timeout` / `measuring` forever | Probes are off by default (enable with `--ping host` or `[latency] enabled = true`), or the target's port 443 is unreachable from your network. |
 | Processes show `?`, ports lack names | OS permission limits. Try elevated privileges; the ports overlay notes hidden information. |
 | No colors | `NO_COLOR` is set, `--no-color` was passed, or `TERM=dumb`. flow also keys off `COLORTERM` and `TERM` containing `256color`. |
