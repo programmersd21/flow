@@ -20,7 +20,7 @@ func NewCanvas(w, h int) *Canvas {
 	if h <= 0 {
 		h = 1
 	}
-	if int64(w)*int64(h) > 16_000_000 {
+	if w > 16_000_000/h {
 		w, h = 1, 1
 	}
 	size := w * h
@@ -110,8 +110,19 @@ func parseRGB(col string) (r, g, b uint8, ok bool) {
 	if !strings.HasPrefix(col, "#") || len(col) != 7 {
 		return 0, 0, 0, false
 	}
-	_, _ = fmt.Sscanf(col, "#%02x%02x%02x", &r, &g, &b)
-	return r, g, b, true
+	rv, err := strconv.ParseUint(col[1:3], 16, 8)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	gv, err := strconv.ParseUint(col[3:5], 16, 8)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	bv, err := strconv.ParseUint(col[5:7], 16, 8)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	return uint8(rv), uint8(gv), uint8(bv), true
 }
 
 func emitTruecolor(sb *strings.Builder, col string) bool {
