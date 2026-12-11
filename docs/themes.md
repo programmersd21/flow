@@ -64,8 +64,9 @@ Rules that keep a theme coherent:
 - **A hue never means two things.** Download has one hue, upload has one hue.
 - Gradients interpolate between `*Lo` and `*Hi`; the waveform samples the
   active theme gradient at dot-row resolution.
-- Latency color follows the same status tokens everywhere (good under
-  60ms, warn under 150ms, bad above), so header and status line never disagree.
+- Latency color follows the same status tokens everywhere (good below
+  60ms, warn from 60ms to below 150ms, bad at 150ms and above), so the
+  header and status line never disagree.
 - Contrast targets: `Fg` >= 4.5:1, `Muted` >= 3:1 against the expected
   background. `Subtle` is intentionally lower but must stay legible.
 
