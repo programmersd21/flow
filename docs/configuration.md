@@ -47,7 +47,7 @@ Other environment variables flow consults:
 | `history` | int | `60` | samples kept per ring, multiplied by 4 in the UI. The ring is sized to retain at least about an hour at the default refresh. |
 | `theme` | string | `"atelier"` | palette name; `"default"` is accepted and selects `atelier`. See [themes](themes.md). |
 | `unit` | string | `"auto"` | hero number scale: `auto`, `kb`, `mb`, or `gb`. |
-| `interface` | string | `"auto"` | `auto` selects a busy non-virtual interface from observed rates. At startup it uses lifetime counters until rate samples exist; afterward it switches only when another interface exceeds the current rate by more than 3x and at least 8 KiB/s. This hysteresis avoids flapping. Or name one (`"wlan0"`). |
+| `interface` | string | `"auto"` | `auto` selects a busy non-virtual interface from observed rates. At startup it uses lifetime counters until rate samples exist; afterward it switches only when another interface exceeds the current rate by more than 3x and at least 8 KiB/s, while the current interface still has a valid rate. If it disappears or its counter resets, the highest-rate remaining interface is selected without those thresholds. This hysteresis avoids flapping. Or name one (`"wlan0"`). |
 | `no_color` | bool | `false` | disable all ANSI color. |
 | `bits` | bool | `false` | show bits/sec instead of bytes/sec everywhere. |
 | `ping_target` | string | `""` | legacy single latency target. A non-empty custom host enables probes (see [latency](#latency)). |
