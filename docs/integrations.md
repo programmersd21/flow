@@ -3,11 +3,11 @@
 flow is designed to live in a status bar. Three output modes cover every
 bar:
 
-1. `--tiny`: one pre-colored line, cheapest option.
+1. `--tiny`: one plain status line, with minimal output.
 2. `--format`: your own layout, optionally fixed width with `--width`.
 3. `--json-stream`: full data for tools that do their own rendering.
 
-In all three, adding `--no-color` makes the output plain UTF-8 (the `↓`/`↑`
+Adding `--no-color` keeps formatted output free of ANSI color (the `↓`/`↑`
 arrows remain), which is what panels that re-render the string expect. When
 stdout is not a terminal, plain `flow` with no flags also falls back to the
 tiny line, so a bare invocation in a script never emits escape codes.
