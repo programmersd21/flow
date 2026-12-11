@@ -196,7 +196,7 @@ bench:
 	go test -run '^$$' -bench . -benchmem ./...
 
 ## cross: cross-compile the release targets CGO-free (version injected like release builds)
-cross:
+cross: $(BUILDDIR)
 	CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build $(GOFLAGS) $(LDFLAGS) -o bin/flow-linux-amd64   ./cmd/flow
 	CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build $(GOFLAGS) $(LDFLAGS) -o bin/flow-linux-arm64   ./cmd/flow
 	CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build $(GOFLAGS) $(LDFLAGS) -o bin/flow-darwin-amd64  ./cmd/flow
