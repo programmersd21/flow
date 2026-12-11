@@ -455,7 +455,7 @@ in [docs/integrations.md](docs/integrations.md).
 
 ## Themes and configuration
 
-`atelier` is the default palette. The picker (`t`) includes `linear`,
+`atelier` is the default palette. The picker (`t`) includes `atelier`, `linear`,
 `nord`, `dracula`, `gruvbox`, `forest`, `monochrome`, `catppuccin`,
 `tokyo-night`, `rose-pine`, `kanagawa`, `one-dark`, `everforest`,
 `solarized`, `monokai`, `ayu`, `github`, `vesper`, `oxocarbon`,
