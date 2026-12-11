@@ -147,5 +147,7 @@ requests targeting `main`, and can also be started manually. It runs:
   skipping only the network-dependent CLI tests) and a `--version` run of
   the result.
 
-The separate Docs workflow runs `scripts/check-docs-links.py` when Markdown
-documentation changes; it checks local links, heading anchors, and images.
+The separate Docs workflow runs `scripts/check-docs-links.py` when the
+maintained guides, `CODE_OF_CONDUCT.md`, or `.github/` files change. It
+checks local links, heading anchors, and images; the historical
+`CHANGELOG.md` is intentionally excluded.
