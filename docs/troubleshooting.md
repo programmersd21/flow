@@ -25,10 +25,11 @@ restart.
 
 ## Rates stuck at 0 B/s, or traffic looks wrong
 
-- **Wrong interface.** `auto` follows the busiest physical link by current
-  rate. If your test traffic runs over a second adapter, pin it:
-  `flow --interface wlan0`. Loopback and virtual bridges (docker, br-,
-  veth, tun/tap, wg) are excluded from auto selection on purpose.
+- **Wrong interface.** `auto` follows a busy non-virtual interface with
+  hysteresis; it may take a few samples to settle and will not switch for
+  every small rate difference. If your test traffic runs over a second
+  adapter, pin it: `flow --interface wlan0`. Loopback and virtual bridges
+  (docker, br-, veth, tun/tap, wg) are excluded from auto selection.
 - **Paused.** Pressing `p` freezes the display. Totals keep accounting in
   the background, so the first sample after unpausing covers the gap.
 - **First sample.** The first tick only establishes the counter baseline;
