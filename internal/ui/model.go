@@ -1436,7 +1436,9 @@ func portsTick(gen uint64) tea.Cmd {
 func loadTracker(enabled bool) *history.Tracker {
 	t := history.NewTracker()
 	if enabled {
-		_ = t.Load()
+		if err := t.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintf(os.Stderr, "flow: history: could not load daily totals; preserving the stats file: %v\n", err)
+		}
 	}
 	return t
 }
