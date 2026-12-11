@@ -66,10 +66,9 @@ Rules worth knowing:
   v2.0, and any removal will be announced in the changelog first.
 - All twelve fields are always present in every object. Values are never
   negative and never `null`.
-- Peaks are per-process. `--once` covers the two startup samples the
-  process took (the first establishes the counter baseline, the second
-  carries a real delta). `--json-stream` peaks grow monotonically across
-  the stream.
+- Peaks are per-process. `--once` waits for two emitted samples and
+  reports the later one; both samples contain rate deltas. `--json-stream`
+  peaks grow monotonically across the stream.
 - Timestamps are always UTC RFC 3339Nano with a `Z` suffix, never local
   time.
 
