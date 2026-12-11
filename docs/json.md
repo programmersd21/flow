@@ -78,7 +78,8 @@ Rules worth knowing:
 One-shot modes (`--once --json` included) are all-or-nothing:
 
 - Success: exit `0`, one JSON object on stdout.
-- No readable sample within the startup timeout (3 seconds of retries):
+- No readable sample within the startup timeout (at least 3 seconds; the
+wait grows with `--refresh`):
   exit `1`, nothing on stdout, and a diagnostic on stderr naming the
   interface and listing the available ones.
 - Template/flag errors exit `2` (see `--format` in
