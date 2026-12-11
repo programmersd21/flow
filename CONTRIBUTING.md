@@ -5,7 +5,7 @@ sampling, CLI, configuration, and terminal compatibility contracts.
 
 ## Setup
 
-Requires Go 1.26+ and git.
+Requires Go 1.26.3 or later and git.
 
 ```sh
 git clone https://github.com/programmersd21/flow
