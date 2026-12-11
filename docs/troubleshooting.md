@@ -111,8 +111,9 @@ Note `latency.method = "icmp"` warns by design: measurement is over TCP.
 
 ## Custom theme does not appear
 
-Custom themes load at startup only. Restart flow after adding a file to
-the `themes/` directory of your config dir (see
+Custom themes are re-read whenever you open the theme picker. Add or edit a
+file in the `themes/` directory of your config dir, then press `t` to reload
+the list without restarting flow (see
 [configuration](configuration.md#locations) for paths). A theme file needs:
 
 - a TOML shape with the `.toml` extension and a non-empty `name` matching
