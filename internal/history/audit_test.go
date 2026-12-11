@@ -92,7 +92,7 @@ func TestSavePreservesStatsCorruptedAfterLoad(t *testing.T) {
 	}
 }
 
-func TestSaveMergesConcurrentInstances(t *testing.T) {
+func TestSequentialSavesMergeInstanceDeltas(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FLOW_DATA", filepath.Dir(dir))
 
