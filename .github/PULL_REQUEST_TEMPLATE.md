@@ -14,6 +14,7 @@ What does this PR do, and why? Link the issue it closes if applicable
 ## Checklist
 
 - [ ] `make check` passes (gofmt check, vet, pinned lint, tests, race, build)
+- [ ] `make docs-check` passes when documentation changes
 - [ ] `make smoke` passes for CLI-affecting changes
 - [ ] Tests cover new or changed behavior where practical
 - [ ] Docs updated in the same PR where behavior changed (`README.md`, `docs/`, `CHANGELOG.md`)
