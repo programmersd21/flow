@@ -27,7 +27,7 @@ set -g status-right '#(flow --format "{{.Down}} / {{.Up}}" --width 28 --no-color
 ## polybar
 
 ```ini
-; add to your [bar/main] section
+[bar/main]
 modules-right = flow
 
 [module/flow]
