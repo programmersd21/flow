@@ -48,8 +48,10 @@ bytes per second next to the `*_bytes_per_second` fields.
 - `history` config values are clamped (a typo could previously force a
   multi-gigabyte ring allocation); mixed-case enum values (`"COMPACT"`)
   are normalised instead of passing validation then being ignored.
-- stats saves merge concurrent instances instead of overwriting each
-  other, reject trailing garbage, and fsync the directory after rename;
+- sequential stats saves from multiple instances merge per-instance
+  deltas. Saves are atomic but not cross-process locked, so simultaneous
+  saves can still race. Stats loading rejects trailing garbage and saves
+  fsync the directory after rename;
   config saves are now valid TOML in all cases (`%q` escapes and
   smoothing precision previously corrupted the file), and one-off CLI
   overrides (`--theme`, `--bits`, `--no-anim`, `--ping`) can no longer
@@ -103,7 +105,8 @@ schema all stay compatible.
 
 ### changed
 - the processes view is now honestly labeled "processes by open connections"
-  and counts only peer-connected TCP sockets. listening sockets no longer
+  and counts TCP sockets in `ESTABLISHED` or outbound `SYN_SENT` state.
+  Listening sockets no longer
   inflate the ranking (they belong to the ports view), and the UI and docs
   say plainly that these are connection counts, not bandwidth: flow cannot
   attribute bytes per process on its platforms.
@@ -245,7 +248,8 @@ open ports viewer, reliability improvements, and release readiness.
 
 ### added
 - interactive open ports overlay (`l`) showing locally listening tcp sockets
-  (`listen`) and locally bound udp sockets (`bound`) across ipv4 and ipv6,
+  (`listen`) and locally bound or connected udp sockets (`bound`/`connected`)
+  across ipv4 and ipv6,
   with binding scope (`wildcard`, `loopback`, `specific`), process name and pid
   when permitted, `/` text filtering, `r` manual refresh, automatic 5s
   refresh with a 3s braille spinner indicator, `j` / `k` scrolling, and a
