@@ -135,10 +135,11 @@ With nothing configured, no probes run and the header shows no latency.
 - The section is named `[storage]`, not `[history]`, because the flat key
   `history = <int>` already exists and a TOML table and a scalar cannot
   share a name.
-- Running two instances at once is supported for statistics: each save
-  merges only the bytes recorded since that instance loaded, so neither
-  instance's traffic is discarded. Config saves are last-writer-wins, so
-  avoid changing settings in two instances at the same time.
+- Statistics saves merge each instance's bytes recorded since it loaded,
+  provided saves happen sequentially. Saves are atomic, but there is no
+  cross-process lock: near-simultaneous saves can race and one instance's
+  update can be lost. Config saves are last-writer-wins, so avoid changing
+  settings in two instances at the same time.
 - Saving happens when you apply a theme in the picker or toggle a setting
   in the `o` menu. The write is atomic (unique temp file, fsync, rename),
   so concurrent instances cannot corrupt the file.
