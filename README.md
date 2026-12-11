@@ -103,7 +103,7 @@ preview the 21 built-in themes, or add a custom TOML palette (see
 ### Visualization
 
 - Four layouts: **hero** (big block digits plus the mirrored waveform),
-  **compact** (one-line metrics), **mini** (waveform only), and **tiny**
+  **compact** (dense metrics and sparklines), **mini** (waveform and one-line rates), and **tiny**
   (single status line).
 - Braille waveform rendering at 2x4 dots per cell, with block and ASCII
   fallbacks for terminals or fonts without braille.
@@ -294,7 +294,7 @@ pass `PREFIX=/usr/local` for a system install. Remove it with
 
 | view | purpose | how to reach it |
 |:--|:--|:--|
-| hero | big rates, mirrored waveform, peaks, daily totals, top talker | default, `1`, `m` cycle |
+| hero | big rates, mirrored waveform, peaks, daily totals, top process by connection count | default, `1`, `m` cycle |
 | compact | dense numeric rates with trends and peaks | `2`, `m` cycle, `--compact` |
 | mini | waveform and one-line rates only | `3`, `m` cycle, `--mini` |
 | tiny | single line for status bars | `--tiny`, `--view tiny`; also automatic on very small terminals |
@@ -400,7 +400,7 @@ available interfaces:
 ```json
 {
   "status": "ok",
-  "timestamp": "2026-12-11T12:00:00Z",
+  "timestamp": "2026-12-11T05:30:00Z",
   "interface": "wlan0",
   "download_bps": 2410000,
   "upload_bps": 195000,
@@ -528,7 +528,7 @@ flow is designed to be cheap to leave running:
   presentation and rendering separately.
 - Port enumeration runs only while the ports overlay is open (auto-refresh
   every 5s). Process enumeration runs once at startup for the hero
-  "top talker" stat, on opening the processes overlay, and on `r` there.
+  connection-count summary, on opening the processes overlay, and on `r` there.
 - Latency probes only run when enabled, one connect per 5 seconds.
 
 Performance depends on the interface, terminal size, refresh interval,
