@@ -81,6 +81,7 @@ type Tracker struct {
 	baseUp     float64
 	baseIfaces map[string]InterfaceTotals
 	hasBase    bool
+	loadErr    error
 }
 
 func NewTracker() *Tracker {
