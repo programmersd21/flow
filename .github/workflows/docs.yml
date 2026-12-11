@@ -7,6 +7,8 @@ on:
       - "README.md"
       - "CONTRIBUTING.md"
       - "SECURITY.md"
+      - "CODE_OF_CONDUCT.md"
+      - ".github/**"
       - "docs/**"
       - "scripts/check-docs-links.py"
       - ".github/workflows/docs.yml"
