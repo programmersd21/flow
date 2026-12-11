@@ -1,7 +1,8 @@
 # themes
 
-`flow` ships with 21 built-in picker themes (plus `ansi` as a CLI/env fallback) and loads custom TOML palettes from
-your config directory. Press `t` in the TUI to preview every theme live:
+`flow` ships with 21 built-in picker themes and loads custom TOML palettes
+from your config directory. `ansi` remains available as a fallback, but
+is not listed in the picker. Press `t` in the TUI to preview every theme live:
 moving recolors the whole UI, `enter` applies and saves the choice, `esc`
 reverts to what you had before opening the picker.
 
@@ -33,7 +34,8 @@ The remaining palettes are faithful takes on their namesakes: `nord`
 (polar frost), `dracula` (gothic lavender and pink), `catppuccin` (soft
 pastels), `tokyo-night`, `rose-pine`, `one-dark`, `gruvbox` (warm sand and
 moss), `forest`, `kanagawa` (ink and watercolor tones), `everforest`,
-`monochrome` (neutral grays), `solarized`, `monokai`, `ayu`, and `github`.
+`monochrome` (neutral grays), `solarized`, `monokai`, `ayu`, `github`,
+`vesper`, `oxocarbon`, `rose-pine-moon`, and `flexoki`.
 
 Selecting an unknown theme name (typo in `--theme` or config) falls back to
 `atelier` rather than erroring.
@@ -60,10 +62,11 @@ Rules that keep a theme coherent:
 
 - **Three text tiers only.** Live value = `Fg`, label = `Muted`, chrome = `Subtle`.
 - **A hue never means two things.** Download has one hue, upload has one hue.
-- Gradients interpolate between `*Lo` and `*Hi`; the hero waveform builds a
-  64-step lookup table from the active theme for its row bands.
-- Latency color follows the same status tokens everywhere (good under
-  60ms, warn under 150ms, bad above), so header and status line never disagree.
+- Gradients interpolate between `*Lo` and `*Hi`; the waveform samples the
+  active theme gradient at dot-row resolution.
+- Latency color follows the same status tokens everywhere (good below
+  60ms, warn from 60ms to below 150ms, bad at 150ms and above), so the
+  header and status line never disagree.
 - Contrast targets: `Fg` >= 4.5:1, `Muted` >= 3:1 against the expected
   background. `Subtle` is intentionally lower but must stay legible.
 
@@ -127,8 +130,9 @@ then a `TERM` containing `256color`, then 16 colors.
 | 16 color | gradients quantized to the nearest terminal palette color, emitted as classic SGR codes |
 | `NO_COLOR` / `--no-color` / `TERM=dumb` | monochrome, glyph density carries the shape |
 
-The `ansi` theme bypasses RGB quantization entirely and always emits
-classic 16-color SGR codes, on every capability level.
+When color is enabled, the `ansi` theme bypasses RGB quantization and
+uses classic 16-color SGR codes. `NO_COLOR`, `--no-color`, and
+`TERM=dumb` still disable color.
 
 ## switching
 

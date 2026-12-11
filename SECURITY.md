@@ -32,8 +32,8 @@ release notes unless they prefer to remain anonymous.
 ## Scope notes
 
 flow reads OS network counters, enumerates your own processes and sockets
-(best-effort, subject to OS permissions), and can optionally dial one
-TCP connect to a latency target you configured. It stores a config file,
+(best-effort, subject to OS permissions), and can optionally make periodic TCP
+connections to a configured latency target. It stores a config file,
 daily totals, and any custom themes locally. Reports about those behaviors
 working as documented on your own machine are not vulnerabilities;
 unexpected crashes, unsafe file handling, or ways for one local user to

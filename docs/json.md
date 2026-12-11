@@ -5,7 +5,7 @@ schema, and the schema is stable: field names, types, and units do not
 change within a major version. Fields may be added; existing fields are
 never removed or repurposed.
 
-- `--once --json`: one object on stdout, then exit.
+- `--json` (or `--once --json`): one object on stdout, then exit.
 - `--json-stream`: one object per line (JSON Lines), continuously, until
   interrupted.
 
@@ -14,7 +14,7 @@ never removed or repurposed.
 ```json
 {
   "status": "ok",
-  "timestamp": "2026-10-04T12:00:00Z",
+  "timestamp": "2026-12-11T05:30:00Z",
   "interface": "wlan0",
   "download_bps": 2410000,
   "upload_bps": 195000,
@@ -66,10 +66,9 @@ Rules worth knowing:
   v2.0, and any removal will be announced in the changelog first.
 - All twelve fields are always present in every object. Values are never
   negative and never `null`.
-- Peaks are per-process. `--once` covers the two startup samples the
-  process took (the first establishes the counter baseline, the second
-  carries a real delta). `--json-stream` peaks grow monotonically across
-  the stream.
+- Peaks are per-process. `--once` waits for two emitted samples and
+  reports the later one; both samples contain rate deltas. `--json-stream`
+  peaks grow monotonically across the stream.
 - Timestamps are always UTC RFC 3339Nano with a `Z` suffix, never local
   time.
 
@@ -78,7 +77,8 @@ Rules worth knowing:
 One-shot modes (`--once --json` included) are all-or-nothing:
 
 - Success: exit `0`, one JSON object on stdout.
-- No readable sample within the startup timeout (3 seconds of retries):
+- No readable sample within the startup timeout (at least 3 seconds; the
+  wait grows with `--refresh`):
   exit `1`, nothing on stdout, and a diagnostic on stderr naming the
   interface and listing the available ones.
 - Template/flag errors exit `2` (see `--format` in

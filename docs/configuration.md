@@ -51,7 +51,7 @@ Other environment variables flow consults:
 | `no_color` | bool | `false` | disable all ANSI color. |
 | `bits` | bool | `false` | show bits/sec instead of bytes/sec everywhere. |
 | `ping_target` | string | `""` | legacy single latency target. A non-empty custom host enables probes (see [latency](#latency)). |
-| `no_anim` | bool | `false` | reduced motion: no launch sequence or pulse. |
+| `no_anim` | bool | `false` | disable animations and motion effects. |
 | `view` | string | `""` (unset) | legacy flat form of `[ui] view`. When set, it wins over the section form (see Notes). |
 | `window_secs` | int | `0` (unset) | legacy seconds form of `[graph] window`. When positive, it wins over the section form. |
 
@@ -104,7 +104,8 @@ Resolution order for the active target:
 
 1. a custom `ping_target` (anything other than `1.1.1.1`) beats a
    `targets` list holding only `1.1.1.1`,
-2. otherwise `targets` is used while enabled,
+2. otherwise a custom `targets` list is used even when `enabled` is false;
+   a one-entry list containing only `1.1.1.1` is ignored unless enabled,
 3. otherwise a custom `ping_target` enables probes on its own,
 4. otherwise `enabled = true` falls back to `1.1.1.1`.
 

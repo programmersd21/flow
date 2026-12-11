@@ -12,8 +12,9 @@ that still live outside this repository (Homebrew tap, AUR).
    one is stale; paste that value in. CI has a Nix build job, so a stale
    hash fails loudly before release.
 2. Write the `CHANGELOG.md` entry for the new version.
-3. Update the version mentions in `CONTRIBUTING.md` if they name one.
-4. Run local checks: `make check`, `make smoke`, `make cross`.
+3. Review `CONTRIBUTING.md` for setup or release instructions affected by the change.
+4. Run local checks: `make check`, `make smoke`, `make cross`, and
+   `make docs-check`.
 5. Commit and push to `main`. Pushing a `VERSION` change triggers the
    release workflow; it can also be started manually from GitHub Actions.
 
@@ -24,13 +25,16 @@ changes on `main`, or on manual dispatch. In order, it:
 
 1. validates that `VERSION` is clean semver,
 2. verifies module files (`go mod tidy -diff`),
-3. verifies the Homebrew tap token secret is set (fails before tagging, so
-   a release is never half-published with a stale tap),
+3. verifies the Homebrew tap token secret is present (fails before tagging
+   when missing; token access and permissions are exercised only when the
+   formula update runs),
 4. installs the pinned golangci-lint and runs `make check`,
 5. runs the CLI smoke test and cross-compiles all release targets,
-6. creates the `vVERSION` tag, or verifies an existing one points at this
+6. runs `govulncheck ./...`,
+7. creates the `vVERSION` tag, or verifies an existing one points at this
    commit (it refuses to retarget a tag),
-7. runs GoReleaser, which publishes the GitHub release and updates the
+8. refuses to overwrite an existing GitHub release for that tag,
+9. runs GoReleaser, which publishes the GitHub release and updates the
    Homebrew formula in `programmersd21/homebrew-flow`.
 
 GoReleaser builds CGO-free binaries for Linux, macOS, and Windows on amd64
@@ -69,9 +73,9 @@ cannot be automated from here.
 
 ## AUR package
 
-`flow-network-monitor-bin` is maintained by Rafael Dominiquini, not by this
-repository. There is no AUR token in GitHub Actions and this project does
-not push to the AUR automatically. Its `PKGBUILD` downloads the released
+`flow-network-monitor-bin` is maintained outside this repository. There
+is no AUR token in GitHub Actions and this project does not push to the
+AUR automatically. Its `PKGBUILD` downloads the released
 Linux archives and verifies their checksums.
 
 When a new release is published, the AUR maintainer updates:
@@ -136,7 +140,14 @@ requests targeting `main`, and can also be started manually. It runs:
   build through `make check`;
 - CLI smoke tests;
 - macOS and Windows race-enabled test suites;
+- a `govulncheck ./...` dependency vulnerability scan;
+- a check that `package.nix` matches `VERSION`;
 - cross-compilation for all release targets;
 - a Nix build of `.#flow` (which runs the unit suite in the sandbox,
   skipping only the network-dependent CLI tests) and a `--version` run of
   the result.
+
+The separate Docs workflow runs `scripts/check-docs-links.py` when the
+maintained guides, `CODE_OF_CONDUCT.md`, or `.github/` files change. It
+checks local links, heading anchors, and images; the historical
+`CHANGELOG.md` is intentionally excluded.

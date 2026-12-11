@@ -10,7 +10,7 @@ cmd/flow/            flag parsing, one-shot modes, process wiring
 internal/
   animate/           spring dynamics for value animation
   collector/         per-OS interface counters and auto-selection
-  sampler/           counter deltas -> smoothed rates
+  sampler/           counter deltas -> windowed rates
   history/           sample rings, daily totals, persistence
   ping/              optional TCP latency probes
   processes/         per-process socket enumeration
@@ -41,8 +41,8 @@ collector ──► sampler ──► Sample{DownBps, UpBps, DownTotal, UpTotal}
                      (display only)                  hero waveform    stats row
 ```
 
-Rates come from counter deltas over a four-slot sliding window (about one
-second at the default 100ms refresh), so a single dropped read does not
+Rates come from counter deltas over a four-slot sliding window (about
+400ms at the default 100ms refresh), so a single dropped read does not
 spike the graph. The sampler reports a failed read on the same channel as
 samples and retries on the next tick; the UI keeps the last good frame,
 surfaces a toast that expires after about 1.5 seconds, and clears its
@@ -86,8 +86,9 @@ waveform has a smooth interpolated crest instead of a staircase.
 
 `DrawAreaFill` walks each of the 2*W dot columns, interpolates the sample
 at that position with a clamped Catmull-Rom spline, and fills from the
-baseline outward. `ColorGradient` selects a color for each non-empty cell
-from that cell's furthest lit dot, so adjacent cells in one row can differ.
+baseline outward. `ColorGradient` assigns each occupied braille cell a
+color from the position of its furthest filled dot. The result is a
+consistent vertical gradient across the waveform.
 
 The mirrored view renders two half-canvases sharing a centre axis:
 download fills upward from the axis, upload fills downward. Mini shares the
@@ -117,9 +118,9 @@ decimal point is a narrow 2-wide block on the baseline.
 
 By default they render in one flat accent color per direction. The
 optional `digit_shading` setting (in the `o` settings menu) shades the
-five rows from the active download or upload gradient instead. Either way
-the fixed bitmap geometry is retained, so color never shifts digits or
-changes the measured values.
+five rows with a 10-step gradient, using separate colors for the upper
+and lower half of each row. The fixed bitmap geometry is retained, so
+color never shifts digits or changes the measured values.
 
 Rules that keep the block visually stable:
 
@@ -165,11 +166,7 @@ capability) directly, since only the view reads them. Overlays own
 keyboard focus in `handleKey`: while one is open, its block handles or
 swallows keys and dashboard shortcuts never fire behind it. `ctrl+c` and
 `h` are checked before every overlay, so quit and chrome toggling work
-from any screen. Theme selection previews update the active palette while
-the picker is open; accepting saves the selection, while cancelling restores
-the previous palette. If the active custom theme file was removed before
-the picker opened, the reload selects the fallback palette, which remains
-active when the picker is cancelled.
+from any screen.
 
 Sampler restarts (interface switch, refresh-rate change) bump a
 generation counter. Samples and waits carry the generation they started

@@ -24,8 +24,8 @@ including overlays. `h` (hide chrome) also works everywhere.
 | `i` | cycle network interface (the list refreshes for hot-plug) |
 | `I` | show interface details; `r` reloads while open |
 | `n` | processes by open connections; `r` reloads while open |
-| `l` | open ports: listening TCP and bound/connected UDP, auto-refresh every 5s (see below) |
-| `p` | pause or resume sampling (the display freezes; totals keep accounting) |
+| `l` | open ports: listening TCP and bound or connected UDP, auto-refresh every 5s (see below) |
+| `p` | pause or resume the display; totals keep accounting in the background |
 | `r` | reset peaks and daily totals. Press twice within 2 seconds to confirm; `esc` cancels a pending reset |
 | `+` / `-` | faster / slower sampling refresh (also `=` / `_` and keypad `kp+` / `kp-`) |
 | `w` | cycle graph time window: 1m, 5m, 15m, 1h, 24h |
@@ -54,7 +54,7 @@ written to your config file immediately.
 | big-digit shading | off | graded hero numbers; off keeps them one flat color |
 | waveform shading | on | vertical gradient inside the graph |
 | gridlines | on | faint midpoint rule in empty graph space |
-| reduced motion | off | disables launch animation and rate/peak pulses |
+| reduced motion | off | disables animations and motion effects |
 | bits / bytes | off | unit mode for every readout |
 | ping | off | latency probes against the configured target |
 

@@ -25,18 +25,18 @@ restart.
 
 ## Rates stuck at 0 B/s, or traffic looks wrong
 
-- **Wrong interface.** `auto` follows a busy non-virtual interface with
-  hysteresis; it may take a few samples to settle and will not switch for
-  every small rate difference. If your test traffic runs over a second
-  adapter, pin it: `flow --interface wlan0`. Loopback and virtual bridges
-  (docker, br-, veth, tun/tap, wg) are excluded from auto selection.
-- **Paused.** Pressing `p` freezes the display. Totals keep accounting in
-  the background, so the first sample after unpausing covers the gap.
-- **First sample.** The first tick only establishes the counter baseline;
-  rates appear from the second tick on.
+- **Wrong interface.** `auto` follows the busiest eligible interface by
+  current rate. Known virtual interfaces are excluded. If your test traffic
+  runs over a second adapter, pin it: `flow --interface wlan0`.
+- **Paused.** Pressing `p` freezes the display, but sampling and daily
+  totals continue in the background.
+- **Startup.** The sampler reads an initial counter snapshot before its
+  first tick. The first emitted sample already contains a rate delta; give
+  the display another tick if the initial value looks unsettled.
 - **Tiny background traffic on an idle link.** That is real: background
-  chatter on the selected interface. It is not flow inventing numbers,
-  and the sampler's noise floor keeps keepalive packets off the graph.
+  chatter on the selected interface, not a value flow invents. The compact
+  sparkline renderer suppresses samples below 64 B/s; the main waveform
+  uses its own graph scaling.
 
 ## Keys seem to do nothing
 
@@ -47,9 +47,9 @@ everywhere: `ctrl+c` quits, and `h` toggles chrome. In the ports overlay,
 note that `s` sorts instead of exporting, and typed characters go to the
 filter while filter mode (`/`) is active.
 
-## Latency shows `measuring` or `timeout`
+## Latency shows `measuring`, `timeout`, or `failed`
 
-Probes are off by default. Enable them one of three ways:
+Probes are off by default. Enable them with one of these options:
 
 ```sh
 flow --ping 1.1.1.1
@@ -59,12 +59,16 @@ flow --ping 1.1.1.1
 # config.toml
 [latency]
 enabled = true
+
+# Optional: explicit targets also enable probes.
+targets = ["1.1.1.1", "example.com"]
 ```
 
 or set a custom `ping_target`. A probe is a TCP connect to port 443 with a
 2 second timeout, repeated every 5 seconds. `timeout` means the target did
-not answer in time (firewall, captive portal, no route); `measuring` means
-no probe has completed yet. A failed probe is never displayed as `0ms`.
+not answer in time (firewall, captive portal, no route); `failed` means a
+non-timeout connection error; `measuring` means no probe has completed yet.
+A failed probe is never displayed as `0ms`.
 See [configuration](configuration.md#latency) for target resolution order.
 
 ## Processes show `?`; ports lack names or say permissions are limited
@@ -106,8 +110,8 @@ character set changes.
 
 Load-time validation speaking up. Each warning names the offending value,
 for example an unknown key, `graph.smoothing` outside 0 to 1, or an
-unrecognized `graph.window`. The bad value was clamped to its default and
-flow kept running. Fix the named key in `config.toml` to silence it.
+unrecognized `graph.window`. Invalid values are clamped to defaults; unknown keys are ignored. Flow
+keeps running. Fix or remove the named key in `config.toml` to silence it.
 Note `latency.method = "icmp"` warns by design: measurement is over TCP.
 
 ## Custom theme does not appear
@@ -153,7 +157,8 @@ the last save. Check:
 - `FLOW_DATA` pointing somewhere unexpected splits your history across
   directories. Unset it to check.
 - Clear them deliberately with `flow --reset-history`, or press `r` twice
-  in the TUI (resets peaks and totals for the session and the file).
+  in the TUI (resets session peaks and totals; the cleared totals are saved
+when flow quits).
 
 ## Terminal too small, or layout looks broken
 
@@ -165,7 +170,8 @@ looks garbled after a resize storm, `q` and relaunch clears the frame;
 
 ## `flow` command not found after installing
 
-- **Go install:** `$(go env GOPATH)/bin` must be on your `PATH`.
+- **Go install:** `GOBIN` if set, otherwise `$(go env GOPATH)/bin`, must
+  be on your `PATH`.
 - **make install:** uses `~/.local/bin` when it is already on `PATH`,
   otherwise Go's bin directory. Pass `PREFIX=/usr/local` for a system path,
   or run `make uninstall` to remove a source install.

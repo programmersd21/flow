@@ -3,11 +3,11 @@
 flow is designed to live in a status bar. Three output modes cover every
 bar:
 
-1. `--tiny`: one pre-colored line, cheapest option.
+1. `--tiny`: one plain status line, with minimal output.
 2. `--format`: your own layout, optionally fixed width with `--width`.
 3. `--json-stream`: full data for tools that do their own rendering.
 
-In all three, adding `--no-color` makes the output plain UTF-8 (the `↓`/`↑`
+Adding `--no-color` keeps formatted output free of ANSI color (the `↓`/`↑`
 arrows remain), which is what panels that re-render the string expect. When
 stdout is not a terminal, plain `flow` with no flags also falls back to the
 tiny line, so a bare invocation in a script never emits escape codes.
@@ -27,8 +27,13 @@ set -g status-right '#(flow --format "{{.Down}} / {{.Up}}" --width 28 --no-color
 ## polybar
 
 ```ini
-modules-right += flow
-flow = flow --format '{{.Down}} ↓  {{.Up}} ↑' --no-color
+[bar/main]
+modules-right = flow
+
+[module/flow]
+type = custom/script
+exec = flow --format '{{.Down}} ↓  {{.Up}} ↑' --no-color
+interval = 1
 ```
 
 One shot per poll. (`--json-stream` never exits, so it is for pipes, not
@@ -38,21 +43,26 @@ poll-based modules.)
 
 ```json
 {
-  "modules-right": {
-    "custom/flow": {
-      "exec": "flow --format '{{.Down}} ↓ {{.Up}} ↑' --no-color",
-      "interval": 1
-    }
+  "modules-right": ["custom/flow"],
+  "custom/flow": {
+    "exec": "flow --format '{{.Down}} ↓ {{.Up}} ↑' --no-color",
+    "interval": 1
   }
 }
 ```
 
 ## sketchybar
 
-```bash
+```sh
+mkdir -p ~/.config/sketchybar
+cat > ~/.config/sketchybar/flow.sh <<'EOF'
+#!/bin/sh
+flow --format '↓ {{.Down}}  ↑ {{.Up}}' --no-color
+EOF
+chmod +x ~/.config/sketchybar/flow.sh
+
 sketchybar --add item flow right \
-  --set flow script="flow --format '↓ {{.Down}}  ↑ {{.Up}}' --no-color" \
-               update_freq=2
+  --set flow script="$HOME/.config/sketchybar/flow.sh" update_freq=2
 ```
 
 ## i3blocks
@@ -109,8 +119,8 @@ flow --format '↓{{.Down}} {{spark .DownSamples}} ↑{{.Up}}' --width 32 --no-c
 ## Notes
 
 - `--refresh` controls how often values update; the default is `100ms`.
-  One-shot modes take two samples (baseline plus delta), so they take
-  roughly two ticks plus startup.
+  One-shot modes wait for two emitted samples, so they take roughly two
+  sampling intervals plus startup.
 - `--interface <name>` pins a specific interface, which avoids surprises
   on machines with many virtual adapters (docker, vboxnet, tailscale).
 - `--bits` switches the preformatted `.Down`/`.Up` strings (and the

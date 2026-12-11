@@ -49,19 +49,20 @@
 - [Development and contributing](#development-and-contributing)
 - [Releases and project information](#releases-and-project-information)
 - [Support](#support)
+- [Documentation](#documentation)
 - [License](#license)
 
 ## Introduction
 
 flow watches your network traffic and draws it as a mirrored waveform:
 download above a center axis, upload below it. Big numbers show the current
-rate, peaks, and the day's totals. Latency, processes by connection count, and your
-open ports are one keypress away.
+rate, peaks, and the day's totals. Optional latency probes appear in the
+header; process connection counts and open ports have dedicated overlays.
 
 Most network monitors answer "how much traffic?"
 
 flow is interested in the
-shape of the traffic. A flat line, a sawtooth of retransmits, a burst that
+shape of the traffic. A flat line, a sawtooth of repeated bursts, a spike that
 arrives every minute: you can see those at a glance, which makes flow handy
 when something on your network feels off and you want to watch it happen
 without opening a packet capture.
@@ -81,35 +82,10 @@ file, and the whole interface is keyboard driven.
 
 ## Showcase
 
-The default palette is `atelier`. Press `t` inside flow to preview all 21
-built-in themes live, or drop a custom TOML theme into your config directory
-(see [Themes and configuration](#themes-and-configuration)).
-
-| theme | preview |
-|:--:|:--|
-| catppuccin | ![flow with the catppuccin theme](assets/catppuccin.png) |
-| everforest | ![flow with the everforest theme](assets/everforest.png) |
-| nord | ![flow with the nord theme](assets/nord.png) |
-
-### Inside the TUI
-
-**settings menu (`o`):** every toggle saved to your config as you go:
-
-<p align="center">
-  <img src="assets/settings.png" alt="flow settings menu with big-digit shading, waveform shading, gridlines, reduced motion, bits/bytes, and ping toggles" width="640">
-</p>
-
-**theme picker (`t`):** live preview as you move, `enter` applies:
-
-<p align="center">
-  <img src="assets/themes.png" alt="flow theme picker listing all 21 built-in themes with download and upload color swatches" width="640">
-</p>
-
-**open ports (`l`):** listening TCP and bound/connected UDP, here filtered to port 5353:
-
-<p align="center">
-  <img src="assets/ports.png" alt="flow open ports overlay filtered to port 5353 showing protocol, address, state, scope, and owning process" width="640">
-</p>
+The demo above shows the current interface, including the hero and compact
+layouts, theme picker, settings, open ports, and JSON output. Press `t` to
+preview the 21 built-in themes, or add a custom TOML palette (see
+[Themes and configuration](#themes-and-configuration)).
 
 ## Features
 
@@ -128,7 +104,7 @@ built-in themes live, or drop a custom TOML theme into your config directory
 ### Visualization
 
 - Four layouts: **hero** (big block digits plus the mirrored waveform),
-  **compact** (one-line metrics), **mini** (waveform only), and **tiny**
+  **compact** (dense metrics and sparklines), **mini** (waveform and one-line rates), and **tiny**
   (single status line).
 - Braille waveform rendering at 2x4 dots per cell, with block and ASCII
   fallbacks for terminals or fonts without braille.
@@ -154,16 +130,17 @@ built-in themes live, or drop a custom TOML theme into your config directory
 
 ### Latency
 
-- Optional latency probes, off by default. Enable with `--ping <host>` or
-  `[latency] enabled = true` in config. Probes are short TCP connects to
+- Optional latency probes, off by default. Enable with `--ping <host>`,
+  `[latency] enabled = true`, or a custom `[latency] targets` list. Probes
+  are short TCP connects to
   port 443 of the target (default `1.1.1.1` when enabled).
-- Failed probes read `timeout`, pending ones read `measuring`. A failed
-  probe is never shown as `0ms`.
+- Pending probes read `measuring`; timeouts read `timeout`, and other
+  connection failures read `failed`. A failed probe is never shown as `0ms`.
 
 ### History
 
-- Session peaks and daily totals, persisted to `stats.json` and restored on
-  the next launch. Totals accumulate from non-overlapping counter deltas
+- Session peaks stay in memory; daily totals persist to `stats.json` and
+  are restored on the next launch. Totals accumulate from non-overlapping counter deltas
   observed while flow is running, attributed per interface and summed for
   display, so dropped display samples, interface switches, and pauses do
   not lose or double-count traffic. Traffic that flows while flow is not
@@ -177,9 +154,10 @@ built-in themes live, or drop a custom TOML theme into your config directory
 
 - 21 built-in themes plus custom TOML themes, previewed live with `t`.
 - Settings menu (`o`): big-digit shading, waveform shading, gridlines,
-  reduced motion, bits/bytes, and ping. Changes save to your config immediately.
+  reduced motion, bits/bytes, and ping. Changes
+  save to your config immediately.
 - Bits or bytes display (`b`), unit scale cycling (`c`), display filter
-  (`d`: both, download only, upload only), pause (`p`), and clean-screenshot
+  (`d`: both, download only, upload only), display pause (`p`), and clean-screenshot
   mode (`h`, hides headers and footers).
 - Snapshot export (`s`) writes the current frame as `.ansi` and `.txt`.
 
@@ -197,8 +175,6 @@ built-in themes live, or drop a custom TOML theme into your config directory
 ```sh
 flow
 ```
-
-![demo](assets/hero.png)
 
 That is the whole setup. flow creates a config file on first run (see
 [Themes and configuration](#themes-and-configuration)) and starts in the
@@ -239,7 +215,11 @@ brew tap programmersd21/flow
 brew install flow
 ```
 
-or in one command:
+The formula lives in a separate repository and can lag behind the latest
+GitHub release. Check `brew info flow` for the packaged version before
+assuming it matches the latest release.
+
+Or install without adding the tap first:
 
 ```sh
 brew install programmersd21/flow/flow
@@ -279,8 +259,8 @@ Update with `nix profile upgrade flow`. The flake also provides
 go install github.com/programmersd21/flow/cmd/flow@latest
 ```
 
-This puts `flow` in your Go bin directory (`$(go env GOPATH)/bin`). Make
-sure that directory is on your `PATH`. Update by re-running the command.
+This puts `flow` in `GOBIN` when set, otherwise in `$(go env GOPATH)/bin`.
+Make sure the chosen directory is on your `PATH`. Update by re-running the command.
 `--version` reports the module version for these builds.
 
 ### Prebuilt binaries
@@ -316,7 +296,7 @@ pass `PREFIX=/usr/local` for a system install. Remove it with
 
 | view | purpose | how to reach it |
 |:--|:--|:--|
-| hero | big rates, mirrored waveform, peaks, daily totals, top talker | default, `1`, `m` cycle |
+| hero | big rates, mirrored waveform, peaks, daily totals, top process by connection count | default, `1`, `m` cycle |
 | compact | dense numeric rates with trends and peaks | `2`, `m` cycle, `--compact` |
 | mini | waveform and one-line rates only | `3`, `m` cycle, `--mini` |
 | tiny | single line for status bars | `--tiny`, `--view tiny`; also automatic on very small terminals |
@@ -335,10 +315,6 @@ Overlays (each keeps keyboard focus until closed with `esc` or `q`):
 On narrow or short terminals flow steps down to smaller layouts (and
 finally to tiny) instead of overflowing.
 
-<p align="center">
-  <img src="assets/compact.png" alt="flow compact view with dense numeric rates, trends, and peaks" width="460">
-  <img src="assets/mini.png" alt="flow mini view with waveform and one-line rates" width="460">
-</p>
 
 ## Keyboard shortcuts
 
@@ -355,7 +331,7 @@ for context-dependent behavior.
 | `t` | theme picker |
 | `i` / `I` | cycle interface / interface details |
 | `n` / `l` | processes by connections / open ports |
-| `p` | pause or resume sampling |
+| `p` | pause or resume the display |
 | `r` | reset peaks and totals (press twice, dashboard only); reload (inside processes, interface, and ports overlays) |
 | `w` | cycle graph time window (1m to 24h) |
 | `d` | filter download / upload display |
@@ -386,7 +362,7 @@ package). `flow --help` prints this list.
 | `--theme <name>` | override the configured theme for this run |
 | `--bits` | display bits/sec instead of bytes/sec |
 | `--no-color` | disable ANSI color |
-| `--no-anim` | reduced motion: no launch animation or pulses |
+| `--no-anim` | disable animations |
 | `--ping <host>` | enable latency probes for this host |
 | `--once` | print one plain-text sample, then exit |
 | `--json` | print one JSON sample, then exit |
@@ -426,7 +402,7 @@ available interfaces:
 ```json
 {
   "status": "ok",
-  "timestamp": "2026-10-04T12:00:00Z",
+  "timestamp": "2026-12-11T05:30:00Z",
   "interface": "wlan0",
   "download_bps": 2410000,
   "upload_bps": 195000,
@@ -455,13 +431,13 @@ in [docs/integrations.md](docs/integrations.md).
 
 ## Themes and configuration
 
-`atelier` is the default palette. The picker (`t`) includes `atelier`, `linear`,
-`nord`, `dracula`, `gruvbox`, `forest`, `monochrome`, `catppuccin`,
-`tokyo-night`, `rose-pine`, `kanagawa`, `one-dark`, `everforest`,
-`solarized`, `monokai`, `ayu`, `github`, `vesper`, `oxocarbon`,
-`rose-pine-moon`, and `flexoki` (21 picker themes). The `ansi` palette
-remains available as a CLI/config fallback but is not in the picker. Moving in the picker
-previews live; `enter` applies and saves, `esc` reverts. Older configs with
+`atelier` is the default palette. The picker (`t`) includes 21 built-in
+palettes: `linear`, `nord`, `dracula`, `gruvbox`, `forest`, `monochrome`,
+`catppuccin`, `tokyo-night`, `rose-pine`, `kanagawa`, `one-dark`,
+`everforest`, `solarized`, `monokai`, `ayu`, `github`, `vesper`,
+`oxocarbon`, `rose-pine-moon`, and `flexoki`, plus `atelier`. The `ansi`
+palette remains available as a fallback, but is not in the picker. Moving
+in the picker previews live; `enter` applies and saves, `esc` reverts. Older configs with
 `theme = "default"` still work and select `atelier`.
 
 Custom themes are TOML files in the `themes/` subdirectory of your config
@@ -498,7 +474,7 @@ flow is a single Bubble Tea program fed by one sampling goroutine.
 ```mermaid
 flowchart LR
     OS["OS interface counters<br/>(gopsutil)"] --> C["collector<br/>auto-selects an interface"]
-    C --> S["sampler<br/>deltas to smoothed rates"]
+    C --> S["sampler<br/>deltas to windowed rates"]
     S -->|"samples"| M["ui.Model<br/>(Update / View)"]
     M --> V["hero, compact, mini views"]
     M --> T["tracker<br/>peaks and daily totals"]
@@ -549,30 +525,25 @@ Known platform limits:
 
 flow is designed to be cheap to leave running:
 
-- Sampling is a handful of counter reads per refresh tick (100ms by
-  default). Display smoothing and cumulative accounting do no
-  per-sample allocation in the hot path beyond the ring snapshots the
-  renderers consume.
+- Sampling reads interface counters at the configured interval (100ms by
+  default). The sampler keeps a four-interval rate window; the UI handles
+  presentation and rendering separately.
 - Port enumeration runs only while the ports overlay is open (auto-refresh
   every 5s). Process enumeration runs once at startup for the hero
-  "top talker" stat, on opening the processes overlay, and on `r` there.
+  connection-count summary, on opening the processes overlay, and on `r` there.
 - Latency probes only run when enabled, one connect per 5 seconds.
 
-Measured locally (hero view at 118x38, idle `wlan0`, default 100ms
-sampling, on an Intel i5-12400 under Linux; CPU sampled from
-`/proc/<pid>/stat` user+system time over 6 seconds): about 0.2% of one
-core at idle, with a resident set of about 4.6 MB. Your numbers will vary
-with terminal size, refresh interval, and overlay use. Benchmarks exist
-(`make bench` runs the sampler and view benchmarks) if you want to measure
-on your own hardware.
+Performance depends on the interface, terminal size, refresh interval,
+and which overlays are open. Run `make bench` to measure sampler and view
+performance on your own hardware.
 
 ## Privacy and security
 
 - **No telemetry.** The code contains no analytics, crash reporting, or
-  update checks. The only outbound connections flow ever makes are: the
-  optional latency probe (a TCP connect to port 443 of a target you
-  configured, off by default) and your browser, when you press `g`, `u`,
-  `x`, or `$` inside the TUI.
+  update checks. The only direct network connection made by flow is the optional latency
+  probe (a TCP connection to port 443 of a configured target, off by
+  default). Browser links are opened only when you use the related TUI
+  shortcuts.
 - **Local files only.** `config.toml`, `stats.json` (daily totals), and any
   custom themes in your config directory. Nothing else is written, except
   snapshots when you press `s`.
@@ -591,7 +562,7 @@ longer versions with diagnostic commands.
 | symptom | likely cause and fix |
 |:--|:--|
 | `interface "x" not found` | The name does not exist. The error lists available interfaces; retry with one of those, or drop `--interface` to use `auto`. |
-| Rates stuck at `0 B/s` | Wrong interface in `auto` (pin one with `--interface`), paused with `p`, or the first sample has no baseline yet (wait one tick). |
+| Rates stuck at `0 B/s` | Wrong interface in `auto` (pin one with `--interface`), paused with `p`, or the first rate has not arrived yet (wait one tick). |
 | `ping timeout` / `measuring` forever | Probes are off by default (enable with `--ping host` or `[latency] enabled = true`), or the target's port 443 is unreachable from your network. |
 | Processes show `?`, ports lack names | OS permission limits. Try elevated privileges; the ports overlay notes hidden information. |
 | No colors | `NO_COLOR` is set, `--no-color` was passed, or `TERM=dumb`. flow also keys off `COLORTERM` and `TERM` containing `256color`. |
@@ -599,7 +570,7 @@ longer versions with diagnostic commands.
 | `flow: config: ...` warnings on stderr | Unknown or out-of-range keys were clamped to defaults. The message names the offending key; fix or remove it. |
 | Custom theme missing from the picker | flow re-reads the themes directory each time the picker opens. Check the file has a `name` (no control characters) and valid `#rrggbb` stops. |
 | `flow: template error: ...` (exit 2) | Bad `--format` template. It is compiled before sampling; fix the syntax or function name. |
-| Daily totals look wrong after a crash | Totals save on quit; an abrupt termination can lose bytes since the last save. `flow --reset-history` clears them. |
+| Daily totals look wrong after a crash | Totals save when flow quits; a forced termination can lose the current session's unsaved totals. `flow --reset-history` clears them. |
 
 ## Development and contributing
 
@@ -615,7 +586,7 @@ make cross        # all six release targets, CGO-free
 make bench        # sampler and view benchmarks
 make fuzz         # short fuzz runs for the layout/formatting targets
 make demo         # regenerate assets/demo.gif (needs vhs and ttyd)
-make docs-check   # verify internal documentation links and anchors
+make docs-check   # verify internal links, heading anchors, and local images
 ```
 
 `make check` is the same gate CI runs, including the pinned golangci-lint
