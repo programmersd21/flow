@@ -387,7 +387,7 @@ package). `flow --help` prints this list.
 | `--theme <name>` | override the configured theme for this run |
 | `--bits` | display bits/sec instead of bytes/sec |
 | `--no-color` | disable ANSI color |
-| `--no-anim` | reduced motion: no launch animation or pulses |
+| `--no-anim` | disable animations |
 | `--ping <host>` | enable latency probes for this host |
 | `--once` | print one plain-text sample, then exit |
 | `--json` | print one JSON sample, then exit |
@@ -499,7 +499,7 @@ flow is a single Bubble Tea program fed by one sampling goroutine.
 ```mermaid
 flowchart LR
     OS["OS interface counters<br/>(gopsutil)"] --> C["collector<br/>auto-selects an interface"]
-    C --> S["sampler<br/>deltas to smoothed rates"]
+    C --> S["sampler<br/>deltas to windowed rates"]
     S -->|"samples"| M["ui.Model<br/>(Update / View)"]
     M --> V["hero, compact, mini views"]
     M --> T["tracker<br/>peaks and daily totals"]
@@ -558,13 +558,9 @@ flow is designed to be cheap to leave running:
   "top talker" stat, on opening the processes overlay, and on `r` there.
 - Latency probes only run when enabled, one connect per 5 seconds.
 
-Measured locally (hero view at 118x38, idle `wlan0`, default 100ms
-sampling, on an Intel i5-12400 under Linux; CPU sampled from
-`/proc/<pid>/stat` user+system time over 6 seconds): about 0.2% of one
-core at idle, with a resident set of about 4.6 MB. Your numbers will vary
-with terminal size, refresh interval, and overlay use. Benchmarks exist
-(`make bench` runs the sampler and view benchmarks) if you want to measure
-on your own hardware.
+Performance depends on the interface, terminal size, refresh interval,
+and which overlays are open. Run `make bench` to measure sampler and view
+performance on your own hardware.
 
 ## Privacy and security
 
