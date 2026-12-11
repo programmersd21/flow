@@ -25,8 +25,9 @@ changes on `main`, or on manual dispatch. In order, it:
 
 1. validates that `VERSION` is clean semver,
 2. verifies module files (`go mod tidy -diff`),
-3. verifies the Homebrew tap token secret is set (fails before tagging, so
-   a release is never half-published with a stale tap),
+3. verifies the Homebrew tap token secret is present (fails before tagging
+   when missing; token access and permissions are exercised only when the
+   formula update runs),
 4. installs the pinned golangci-lint and runs `make check`,
 5. runs the CLI smoke test and cross-compiles all release targets,
 6. runs `govulncheck ./...`,
@@ -145,3 +146,6 @@ requests targeting `main`, and can also be started manually. It runs:
 - a Nix build of `.#flow` (which runs the unit suite in the sandbox,
   skipping only the network-dependent CLI tests) and a `--version` run of
   the result.
+
+The separate Docs workflow runs `scripts/check-docs-links.py` when Markdown
+documentation changes; it checks local links, heading anchors, and images.
